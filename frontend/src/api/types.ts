@@ -50,6 +50,15 @@ export interface ChatMessage {
   attachments: UUID[] | null;
 }
 
+export interface ChatSessionInfo {
+  id: UUID;
+  created_at: string;
+  last_message_at: string;
+  message_count: number;
+  title: string | null;          // câu hỏi đầu tiên; null nếu cuộc còn trống
+  is_current: boolean;           // cuộc mới nhất: tin nhắn mới được ghi vào đây
+}
+
 export interface ChatJob {
   id: string;
   status: "pending" | "done" | "error";

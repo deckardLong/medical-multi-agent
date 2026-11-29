@@ -1,10 +1,11 @@
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from product.db.models import FamilyMember
 from product.db.session import get_session
 from product.apps.api.members.deps import readable_member, writable_member
 from . import jobs, service
-from .schemas import ChatJobOut, ChatMessageOut, SendMessageIn
+from .schemas import ChatJobOut, ChatMessageOut, ChatSessionOut, SendMessageIn
 
 router = APIRouter(prefix="/members/{member_id}/chat", tags=["chat"])
 
@@ -42,3 +43,40 @@ async def get_job(job_id: str, member: FamilyMember = Depends(readable_member)):
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy yêu cầu (máy chủ có thể vừa khởi động lại)")
     return job
+
+
+@router.post("/sessions", status_code=status.HTTP_201_CREATED)
+async def start_new_session(member: FamilyMember = Depends(writable_member), session: AsyncSession = Depends(get_session)):
+    """Bắt đầu cuộc trò chuyện mới: lịch sử hiển thị và ngữ cảnh gửi cho AURELIA bắt đầu lại từ đầu."""
+    if jobs.has_pending(member.id):
+        # câu trả lời đang chạy sẽ được lưu vào cuộc cũ → người dùng không thấy; bắt chờ xong
+        raise HTTPException(status.HTTP_409_CONFLICT, "AURELIA đang trả lời câu hỏi trước, vui lòng chờ xong rồi tạo cuộc trò chuyện mới.")
+    chat = await service.new_session(session, member.id)
+    return {"id": str(chat.id)}
+
+
+
+@router.get("/sessions", response_model=list[ChatSessionOut])
+async def list_sessions(member: FamilyMember = Depends(readable_member), session: AsyncSession = Depends(get_session)):
+    """Danh sách cuộc trò chuyện (mới nhất trước) để xem lại."""
+    return await service.list_sessions(session, member.id)
+
+
+@router.get("/sessions/{session_id}/messages", response_model=list[ChatMessageOut])
+async def session_messages(session_id: UUID, member: FamilyMember = Depends(readable_member),
+                           session: AsyncSession = Depends(get_session)):
+    try:
+        return await service.session_messages(session, member.id, session_id)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e))
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_session(session_id: UUID, member: FamilyMember = Depends(writable_member),
+                         session: AsyncSession = Depends(get_session)):
+    if jobs.has_pending(member.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "AURELIA đang trả lời câu hỏi, vui lòng chờ xong rồi xoá.")
+    try:
+        await service.delete_session(session, member.id, session_id)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e))

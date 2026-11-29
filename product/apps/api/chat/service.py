@@ -25,8 +25,28 @@ _DRUG_STEMS = re.compile(r"\w*(cillin|mycin|micin|cycline|floxacin|cef\w+|sulfa\
 HISTORY_LIMIT = 12
 
 
+async def _latest_session(session: AsyncSession, member_id: UUID) -> ChatSession | None:
+    """Mỗi thành viên có thể có nhiều cuộc trò chuyện ("Cuộc trò chuyện mới"); lịch sử và ngữ cảnh cho agent luôn lấy
+    từ cuộc MỚI NHẤT. Cuộc cũ vẫn giữ trong DB (đếm vào thống kê dashboard, xoá cùng tài khoản)."""
+    return await session.scalar(select(ChatSession).where(ChatSession.member_id == member_id)
+                                .order_by(ChatSession.created_at.desc(), ChatSession.id.desc()).limit(1))
+
+
+async def new_session(session: AsyncSession, member_id: UUID) -> ChatSession:
+    """Bắt đầu cuộc trò chuyện mới. Cuộc hiện tại còn trống thì dùng lại (không tạo phiên rỗng thừa)."""
+    latest = await _latest_session(session, member_id)
+    if latest is not None and await session.scalar(
+            select(ChatMessage.id).where(ChatMessage.session_id == latest.id).limit(1)) is None:
+        return latest
+    chat = ChatSession(member_id=member_id)
+    session.add(chat)
+    await session.commit()
+    await session.refresh(chat)
+    return chat
+
+
 async def get_or_create_session(session: AsyncSession, member_id: UUID) -> ChatSession:
-    chat = await session.scalar(select(ChatSession).where(ChatSession.member_id == member_id))
+    chat = await _latest_session(session, member_id)
 
     # If chat's not exist => Create new
     if chat is None:
@@ -89,7 +109,19 @@ def _strip_unverified_sources(reply: str, tool_text: str) -> str:
             if not ok:
                 continue
         kept.append(line)
-    return "\n".join(kept).rstrip()
+    return _unlink_unverified("\n".join(kept), tool_text).rstrip()
+
+
+_MD_LINK = re.compile(r"\[([^\]\n]{1,300})\]\((https?://[^)\s]+)\)")
+
+
+def _unlink_unverified(text: str, tool_text: str) -> str:
+    """Link nằm GIỮA đoạn văn (không phải dòng "Nguồn:") mà URL không có trong kết quả tool của lượt này — vd model
+    7B bịa "[Viêm dạ dày](https://www.example.com/viral-gastritis)" — chỉ giữ chữ, bỏ đường dẫn; URL trần thì bỏ hẳn."""
+    def md(m: re.Match) -> str:
+        return m.group(0) if m.group(2).rstrip(".,;") in tool_text else m.group(1)
+    text = _MD_LINK.sub(md, text)
+    return _URL.sub(lambda m: m.group(0) if m.group(0).rstrip(".,;") in tool_text else "", text)
 
 
 def _with_sources(reply: str, messages: list) -> str:
@@ -195,10 +227,60 @@ async def send_message_traced(session: AsyncSession, member_id: UUID, content: s
 
 
 async def get_history(session: AsyncSession, member_id: UUID) -> list[ChatMessage]:
-    chat = await session.scalar(select(ChatSession).where(ChatSession.member_id == member_id))
+    chat = await _latest_session(session, member_id)
     if chat is None:
         return []
     rows = await session.scalars(
         select(ChatMessage).where(ChatMessage.session_id == chat.id).order_by(ChatMessage.created_at)
     )
     return list(rows)
+
+
+# ---------- Danh sách cuộc trò chuyện ----------
+async def list_sessions(session: AsyncSession, member_id: UUID) -> list[dict]:
+    """Các cuộc trò chuyện của thành viên, mới nhất trước. Bỏ cuộc rỗng (trừ cuộc hiện tại).
+    Tiêu đề = câu hỏi đầu tiên của cuộc; is_current = cuộc mới nhất (nơi tin nhắn mới được ghi vào)."""
+    from sqlalchemy import func
+    stats = (select(ChatMessage.session_id, func.count(ChatMessage.id).label("n"),
+                    func.max(ChatMessage.created_at).label("last_at"))
+             .group_by(ChatMessage.session_id).subquery())
+    first_q = (select(ChatMessage.session_id, ChatMessage.content,
+                      func.row_number().over(partition_by=ChatMessage.session_id,
+                                             order_by=ChatMessage.created_at).label("rn"))
+               .where(ChatMessage.role == MessageRole.USER).subquery())
+    rows = (await session.execute(
+        select(ChatSession.id, ChatSession.created_at, stats.c.n, stats.c.last_at, first_q.c.content)
+        .outerjoin(stats, stats.c.session_id == ChatSession.id)
+        .outerjoin(first_q, (first_q.c.session_id == ChatSession.id) & (first_q.c.rn == 1))
+        .where(ChatSession.member_id == member_id)
+        .order_by(ChatSession.created_at.desc(), ChatSession.id.desc()))).all()
+    out = []
+    for i, r in enumerate(rows):
+        if not r.n and i > 0:
+            continue
+        out.append({"id": r.id, "created_at": r.created_at, "last_message_at": r.last_at or r.created_at,
+                    "message_count": r.n or 0, "title": (r.content or "").strip()[:120] or None, "is_current": i == 0})
+    return out
+
+
+async def _own_session(session: AsyncSession, member_id: UUID, session_id: UUID) -> ChatSession:
+    chat = await session.get(ChatSession, session_id)
+    if chat is None or chat.member_id != member_id:     # cuộc của thành viên khác → 404 như mọi tài nguyên khác
+        raise LookupError("Không tìm thấy cuộc trò chuyện")
+    return chat
+
+
+async def session_messages(session: AsyncSession, member_id: UUID, session_id: UUID) -> list[ChatMessage]:
+    chat = await _own_session(session, member_id, session_id)
+    return list(await session.scalars(select(ChatMessage).where(ChatMessage.session_id == chat.id)
+                                      .order_by(ChatMessage.created_at)))
+
+
+async def delete_session(session: AsyncSession, member_id: UUID, session_id: UUID) -> None:
+    """Xoá cuộc trò chuyện và toàn bộ tin nhắn. Ảnh đơn thuốc đã gửi KHÔNG bị xoá: chúng thuộc mục tài liệu và có thể
+    là nguồn của hồ sơ đã xác nhận."""
+    from sqlalchemy import delete
+    chat = await _own_session(session, member_id, session_id)
+    await session.execute(delete(ChatMessage).where(ChatMessage.session_id == chat.id))
+    await session.delete(chat)
+    await session.commit()

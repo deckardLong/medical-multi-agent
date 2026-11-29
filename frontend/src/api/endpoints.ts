@@ -1,6 +1,6 @@
 import { api, ApiError } from "./client";
 import type {
-  CalendarEvent, ChatJob, ChatMessage, Dashboard, DocumentOut, EventType, Family, FamilyMember, MedicalRecord, MemberType,
+  CalendarEvent, ChatJob, ChatMessage, ChatSessionInfo, Dashboard, DocumentOut, EventType, Family, FamilyMember, MedicalRecord, MemberType,
   Occurrence, RecordKind, RegisterIn, User, UUID,
 } from "./types";
 
@@ -32,6 +32,13 @@ const m = (memberId: UUID) => `/members/${memberId}`;
 
 export const chat = {
   history: (memberId: UUID) => api<ChatMessage[]>(`${m(memberId)}/chat`),
+  /** Bắt đầu cuộc trò chuyện mới: lịch sử và ngữ cảnh của AURELIA bắt đầu lại; cuộc cũ vẫn lưu ở server. */
+  newSession: (memberId: UUID) => api<{ id: UUID }>(`${m(memberId)}/chat/sessions`, { method: "POST" }),
+  sessions: (memberId: UUID) => api<ChatSessionInfo[]>(`${m(memberId)}/chat/sessions`),
+  sessionMessages: (memberId: UUID, sessionId: UUID) =>
+    api<ChatMessage[]>(`${m(memberId)}/chat/sessions/${sessionId}/messages`),
+  deleteSession: (memberId: UUID, sessionId: UUID) =>
+    api<void>(`${m(memberId)}/chat/sessions/${sessionId}`, { method: "DELETE" }),
   send: (memberId: UUID, content: string, documentIds: UUID[] = []) =>
     api<ChatMessage>(`${m(memberId)}/chat`, { body: { content, document_ids: documentIds } }),
   /**

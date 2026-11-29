@@ -1,19 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowRight, CircleAlert, FileImage, Hourglass, ImagePlus, MessageSquareText, Paperclip, SendHorizontal,
-  ShieldAlert, Sparkles, X,
+  ArrowRight, CircleAlert, FileImage, History, Hourglass, MessageSquarePlus, Paperclip, SendHorizontal,
+  ShieldAlert, Sparkles, Undo2, X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Avatar, Badge, Button, Card, Empty, Skeleton } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { AureliaMark } from "../components/AureliaMark";
 import { calendar, chat, dashboard, documents, records } from "../api/endpoints";
-import type { ChatMessage } from "../api/types";
+import type { ChatMessage, ChatSessionInfo } from "../api/types";
 import { useMembers } from "../state/MemberContext";
 import { useToast } from "../state/ToastContext";
 import { useAsync } from "../lib/useAsync";
-import { MEMBER_TYPE } from "../lib/format";
+import { MEMBER_TYPE, fmtDate, fmtTime } from "../lib/format";
+import { ConversationList } from "../components/ConversationList";
 import { AvatarUploader } from "../components/AvatarUploader";
 import s from "./chat.module.css";
 
@@ -30,6 +31,12 @@ export default function ChatPage() {
 
   const history = useAsync(() => (memberId ? chat.history(memberId) : Promise.resolve([])), [memberId]);
   const overview = useAsync(() => dashboard.get(), []);
+  const sessions = useAsync(() => (memberId ? chat.sessions(memberId) : Promise.resolve([])), [memberId]);
+  // Cuộc cũ đang xem lại (chỉ đọc); null = cuộc hiện tại
+  const [viewing, setViewing] = useState<ChatSessionInfo | null>(null);
+  useEffect(() => setViewing(null), [memberId]);
+  const viewed = useAsync(() => (viewing && memberId ? chat.sessionMessages(memberId, viewing.id) : Promise.resolve(null)),
+                          [memberId, viewing?.id]);
   const pending = useAsync(async () => {
     if (!memberId) return 0;
     const [r, e] = await Promise.all([records.list(memberId, "pending"), calendar.pending(memberId)]);
@@ -39,6 +46,7 @@ export default function ChatPage() {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
   const [sending, setSending] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -47,13 +55,14 @@ export default function ChatPage() {
   activeMember.current = memberId;
 
   const messages = history.data ?? [];
+  const shown = viewing ? viewed.data ?? [] : messages;          // tin nhắn đang hiển thị trong khung chat
   const card = overview.data?.members.find((m) => m.id === memberId);
 
   // Cuộn xuống cuối khi có tin mới — layout effect để không thấy khung hình "nhảy"
   useLayoutEffect(() => {
     const el = threadRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, sending]);
+  }, [shown.length, sending, viewing?.id]);
 
   useEffect(() => {
     if (!sending) return;
@@ -90,6 +99,25 @@ export default function ChatPage() {
     setFiles((xs) => xs.filter((f) => f.url !== url));
   }
 
+  async function startNewChat() {
+    if (!memberId || sending || starting) return;
+    setStarting(true);
+    try {
+      await chat.newSession(memberId);
+      files.forEach((f) => URL.revokeObjectURL(f.url));
+      setText("");
+      setFiles([]);
+      setViewing(null);
+      await Promise.all([history.reload(), sessions.reload()]);   // cuộc mới → lịch sử trống
+      toast.success("Đã bắt đầu cuộc trò chuyện mới");
+      inputRef.current?.focus();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setStarting(false);
+    }
+  }
+
   async function send() {
     const content = text.trim() || (files.length ? "Đọc giúp tôi đơn thuốc này" : "");
     if (!memberId || !content || sending) return;
@@ -106,7 +134,7 @@ export default function ChatPage() {
       const ids = await Promise.all(sentFiles.map((f) => documents.upload(forMember, f.file).then((d) => d.id)));
       await chat.ask(forMember, content, ids);              // chạy nền + hỏi kết quả (xem endpoints.ts)
       if (activeMember.current !== forMember) return;      // đã đổi sang thành viên khác trong lúc chờ
-      await history.reload();                              // lấy lại từ server: có id thật + câu trả lời đã lưu
+      await Promise.all([history.reload(), sessions.reload()]);   // id thật + câu trả lời đã lưu; tiêu đề/số tin trong danh sách
       if (ids.length) pending.reload();
     } catch (err) {
       toast.error((err as Error).message);
@@ -129,13 +157,20 @@ export default function ChatPage() {
     }
   }
 
-  function jumpTo(id: string) {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.remove(s.flash);
-    void el.offsetWidth;                               // khởi động lại animation nhấp nháy
-    el.classList.add(s.flash);
+  function openSession(it: ChatSessionInfo) {
+    setViewing(it.is_current ? null : it);
+  }
+
+  async function deleteSession(it: ChatSessionInfo) {
+    if (!memberId) return;
+    try {
+      await chat.deleteSession(memberId, it.id);
+      if (viewing?.id === it.id) setViewing(null);
+      await Promise.all([sessions.reload(), it.is_current ? history.reload() : Promise.resolve()]);
+      toast.success("Đã xoá cuộc trò chuyện");
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
   }
 
   const questions = useMemo(() => messages.filter((m) => m.role === "user" && !m.id.startsWith("tmp-")).reverse(), [messages]);
@@ -155,15 +190,17 @@ export default function ChatPage() {
             AURELIA không thay thế bác sĩ. Hãy hỏi ý kiến chuyên gia y tế trước khi dùng thuốc; tự điều trị có thể
             gây hại cho sức khoẻ.
           </p>
-          <Button variant="primary" block icon={ImagePlus} onClick={() => fileRef.current?.click()}>Gửi ảnh đơn thuốc</Button>
+          {/* Gửi ảnh đơn thuốc vẫn ở nút đính kèm cạnh ô nhập tin nhắn */}
+          <Button variant="primary" block icon={MessageSquarePlus} loading={starting}
+                  disabled={sending || !messages.length} onClick={startNewChat}
+                  title={sending ? "Chờ AURELIA trả lời xong" : !messages.length ? "Cuộc trò chuyện hiện tại còn trống" : undefined}>
+            Cuộc trò chuyện mới
+          </Button>
         </Card>
-        <Card className={s.col} title="Câu hỏi gần đây">
+        <Card className={s.col} title="Cuộc trò chuyện">
           <div className={s.history}>
-            {history.loading && !history.data ? <Skeleton h={120} />
-              : !questions.length ? <Empty icon={MessageSquareText} title="Chưa có câu hỏi" />
-              : questions.map((q) => (
-                <button key={q.id} className={s.histItem} title={q.content} onClick={() => jumpTo(q.id)}>{q.content}</button>
-              ))}
+            <ConversationList items={sessions.data} loading={sessions.loading} selected={viewing?.id ?? null}
+                              onOpen={openSession} onDelete={deleteSession} disabled={sending} />
           </div>
         </Card>
       </div>
@@ -175,16 +212,24 @@ export default function ChatPage() {
           <Badge tone="success">Đang hỏi cho: {current.display_name}</Badge>
         </div>
 
+        {viewing && (
+          <div className={s.viewing}>
+            <History size={16} aria-hidden />
+            <span>Đang xem lại cuộc trò chuyện ngày {fmtDate(viewing.created_at)} lúc {fmtTime(viewing.created_at)} (chỉ đọc)</span>
+            <Button size="sm" icon={Undo2} onClick={() => setViewing(null)}>Về cuộc hiện tại</Button>
+          </div>
+        )}
         <div className={s.thread} ref={threadRef} aria-live="polite">
-          {history.error && <Empty icon={CircleAlert} title="Không tải được lịch sử">{history.error}</Empty>}
-          {history.loading && !history.data && <><Skeleton h={60} w="70%" /><Skeleton h={90} w="80%" style={{ alignSelf: "flex-end" }} /></>}
-          {history.data && !messages.length && !sending && (
+          {(viewing ? viewed.error : history.error) &&
+            <Empty icon={CircleAlert} title="Không tải được lịch sử">{viewing ? viewed.error : history.error}</Empty>}
+          {(viewing ? viewed.loading && !viewed.data : history.loading && !history.data) && <><Skeleton h={60} w="70%" /><Skeleton h={90} w="80%" style={{ alignSelf: "flex-end" }} /></>}
+          {!viewing && history.data && !messages.length && !sending && (
             <Empty icon={Sparkles} title={`Bắt đầu hỏi về sức khoẻ của ${current.display_name}`}>
               Ví dụ: "Bé bị sốt 38.5 độ nên làm gì?", hoặc gửi ảnh đơn thuốc để AURELIA đọc và tạo đề xuất hồ sơ.
             </Empty>
           )}
           <AnimatePresence initial={false}>
-            {messages.map((m) => (
+            {shown.map((m) => (
               <motion.div key={m.id} id={`msg-${m.id}`} className={`${s.msg} ${m.role === "user" ? s.msgUser : ""}`}
                           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
@@ -199,7 +244,7 @@ export default function ChatPage() {
               </motion.div>
             ))}
           </AnimatePresence>
-          {sending && (
+          {sending && !viewing && (
             <motion.div className={s.typing} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <span className={s.badgeOk}><AureliaMark size={24} mono /></span>
               <span className={s.dots}><i /><i /><i /></span>
@@ -212,7 +257,7 @@ export default function ChatPage() {
         <div className={s.composer}>
           <input ref={fileRef} type="file" accept={ACCEPT.join(",")} multiple hidden onChange={pickFiles} />
           <Button icon={FileImage} onClick={() => fileRef.current?.click()} aria-label="Đính kèm ảnh đơn thuốc"
-                  disabled={sending || files.length >= 3} />
+                  disabled={sending || files.length >= 3 || !!viewing} />
           <div className={s.inputBox}>
             {!!files.length && (
               <div className={s.files}>
@@ -224,11 +269,13 @@ export default function ChatPage() {
                 ))}
               </div>
             )}
-            <textarea ref={inputRef} rows={1} value={text} placeholder="Nhập câu hỏi... (Enter để gửi, Shift+Enter xuống dòng)"
-                      onChange={(e) => { setText(e.target.value); autosize(); }} onKeyDown={onKey} disabled={sending} />
+            <textarea ref={inputRef} rows={1} value={text}
+                      placeholder={viewing ? "Đang xem cuộc trò chuyện cũ — bấm \"Về cuộc hiện tại\" để hỏi tiếp"
+                                           : "Nhập câu hỏi... (Enter để gửi, Shift+Enter xuống dòng)"}
+                      onChange={(e) => { setText(e.target.value); autosize(); }} onKeyDown={onKey} disabled={sending || !!viewing} />
           </div>
           <Button variant="primary" icon={SendHorizontal} onClick={send} loading={sending}
-                  disabled={!text.trim() && !files.length}>Gửi</Button>
+                  disabled={(!text.trim() && !files.length) || !!viewing}>Gửi</Button>
         </div>
       </div>
 
@@ -257,8 +304,8 @@ export default function ChatPage() {
                 <span className="muted" style={{ fontSize: 13 }}>Chưa ghi nhận dị ứng hay bệnh nền.</span>}
             </div>
           )}
-          <div className={s.kv}><span>Câu hỏi đã gửi</span><span>{questions.length}</span></div>
-          <div className={s.kv}><span>Lần gửi kèm ảnh</span><span>{docsSent}</span></div>
+          <div className={s.kv}><span>Câu hỏi trong cuộc này</span><span>{questions.length}</span></div>
+          <div className={s.kv}><span>Ảnh gửi trong cuộc này</span><span>{docsSent}</span></div>
           <div className={s.kv}><span>Mục hồ sơ đã xác nhận</span><span>{card?.confirmed_records ?? "—"}</span></div>
         </Card>
         <Card tone="accent">

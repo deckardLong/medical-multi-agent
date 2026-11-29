@@ -314,3 +314,20 @@
     min-height: 60vh;
   }
 }
+
+/* Thanh báo đang xem lại cuộc trò chuyện cũ (chỉ đọc) */
+.viewing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--c-text);
+  background: color-mix(in srgb, var(--c-accent) 10%, var(--c-surface));
+  border: 1px solid color-mix(in srgb, var(--c-accent) 30%, transparent);
+}
+.viewing > span {
+  flex: 1;
+  min-width: 0;
+}

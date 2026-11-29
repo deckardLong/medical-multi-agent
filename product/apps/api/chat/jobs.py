@@ -59,7 +59,7 @@ async def _run(job: ChatJob, content: str, document_ids: list[UUID]) -> None:
 def start(member_id: UUID, content: str, document_ids: list[UUID]) -> ChatJob:
     """member_id đã được router kiểm tra quyền ghi (members.deps.writable_member)."""
     _sweep()
-    if any(j.member_id == member_id and j.status == "pending" for j in _jobs.values()):
+    if has_pending(member_id):
         raise Busy("AURELIA vẫn đang trả lời câu hỏi trước, vui lòng chờ một chút.")
     job = ChatJob(id=uuid.uuid4().hex, member_id=member_id)
     _jobs[job.id] = job
@@ -67,6 +67,10 @@ def start(member_id: UUID, content: str, document_ids: list[UUID]) -> ChatJob:
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
     return job
+
+
+def has_pending(member_id: UUID) -> bool:
+    return any(j.member_id == member_id and j.status == "pending" for j in _jobs.values())
 
 
 def get(member_id: UUID, job_id: str) -> ChatJob | None:
