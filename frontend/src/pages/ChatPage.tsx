@@ -212,7 +212,9 @@ export default function ChatPage() {
       <div className={s.col}>
         <div className={s.chatHead}>
           <h2>Trò chuyện với AURELIA</h2>
-          <Badge tone="success">Đang hỏi cho: {current.display_name}</Badge>
+          <Badge tone="success">
+            Đang hỏi cho: {current.member_type === "self" ? `Bản thân (${current.display_name})` : current.display_name}
+          </Badge>
         </div>
 
         {viewing && (

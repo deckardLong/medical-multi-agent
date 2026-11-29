@@ -4,6 +4,7 @@ from langchain_core.tools import tool
 from sqlalchemy import select
 from product.db.session import SessionLocal
 from product.db.models import FamilyMember, MedicalRecord, RecordKind
+from product.apps.api.records.service import normalize_payload, record_name
 from .context import member_id_from
 
 _KIND_LABEL = {
@@ -15,7 +16,8 @@ _KIND_LABEL = {
 
 
 def _payload_text(payload: dict) -> str:
-    return ", ".join(str(v) for v in payload.values() if v not in (None, ""))
+    # tên mục lên đầu, bỏ giá trị chung chung kiểu "reaction": "Dị ứng" (xem records.service.normalize_payload)
+    return ", ".join(str(v) for v in normalize_payload(payload).values() if v not in (None, ""))
 
 
 async def _confirmed_records(s, member_id: UUID) -> list[MedicalRecord]:
@@ -25,7 +27,8 @@ async def _confirmed_records(s, member_id: UUID) -> list[MedicalRecord]:
 
 async def member_allergies(member_id: UUID) -> list[str]:
     async with SessionLocal() as s:
-        return [_payload_text(r.payload) for r in await _confirmed_records(s, member_id)
+        # chỉ tên chất gây dị ứng ("Penicillin"), không kèm phản ứng — dùng cho cảnh báo và đồ thị thuốc
+        return [record_name(r.payload) or _payload_text(r.payload) for r in await _confirmed_records(s, member_id)
                 if r.kind == RecordKind.ALLERGY]
 
 
@@ -60,7 +63,9 @@ async def get_member_profile(config: RunnableConfig) -> str:
 @tool
 async def propose_medical_record(kind: RecordKind, details: dict[str, str], config: RunnableConfig) -> str:
     """Tạo ĐỀ XUẤT một mục hồ sơ (bệnh nền, thuốc, dị ứng, xét nghiệm) từ điều người dùng nói — chưa có hiệu lực cho
-    tới khi người dùng bấm Xác nhận. Giá trị chưa chắc: ghi các khả năng kèm "(cần kiểm tra)"."""
+    tới khi người dùng bấm Xác nhận. details PHẢI có khoá "name" = tên chất gây dị ứng / tên bệnh / tên thuốc / tên xét
+    nghiệm (vd {"name": "Penicillin", "reaction": "nổi mề đay"}). Giá trị chưa chắc: ghi các khả năng kèm "(cần kiểm tra)"."""
+    details = normalize_payload(details)       # model hay đặt khoá tự do ({"reaction": "Dị ứng", "medication": ...})
     async with SessionLocal() as s:
         rec = MedicalRecord(member_id=member_id_from(config), kind=kind, payload=details, confirmed_at=None)
         s.add(rec)

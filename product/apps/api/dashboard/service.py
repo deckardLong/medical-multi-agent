@@ -4,6 +4,7 @@ from product.db.models import FamilyMember, MedicalRecord, RecordKind, User
 from product.apps.api.calendar.recurrence import TZ, occurrences_between
 from product.apps.api.members import service as members_service
 from product.apps.api.members.permissions import can_read_member
+from product.apps.api.records.service import record_name
 from . import aggregates as agg
 from .schemas import DashboardOut, MemberCard, Summary, TimelineItem, UpcomingItem
 
@@ -19,8 +20,7 @@ def _age(dob: date | None, today: date) -> int | None:
 
 def _label(rec: MedicalRecord) -> str:
     """payload do agent hoặc người dùng tạo nên không cố định khoá; ưu tiên 'name', không có thì lấy giá trị đầu."""
-    p = rec.payload or {}
-    return str(p.get("name") or next(iter(p.values()), rec.kind.value))
+    return record_name(rec.payload) or rec.kind.value
 
 
 async def build_dashboard(session: AsyncSession, user: User) -> DashboardOut:

@@ -27,7 +27,18 @@ const asText = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
 const isUnresolved = (v: unknown) => typeof v === "string" && v.includes(UNRESOLVED);
 /** "30hrly | nocte (cần kiểm tra)" → ["30hrly", "nocte"] */
 const options = (v: string) => v.replace(UNRESOLVED, "").split("|").map((x) => x.trim()).filter(Boolean);
-const titleOf = (r: MedicalRecord) => asText(r.payload.name ?? Object.values(r.payload)[0] ?? RECORD_KIND[r.kind]).replace(UNRESOLVED, "").trim();
+/* Khớp records/service.py::record_name: payload agent tạo có khoá tự do ({"reaction": "Dị ứng", "medication": "Penicillin"})
+   → không lấy giá trị chỉ lặp lại loại mục làm tên */
+const NAME_KEYS = ["name", "allergen", "substance", "medication", "medicine", "drug", "drug_name", "ingredient",
+  "active_ingredient", "food", "condition", "disease", "diagnosis", "illness", "test", "test_name", "item"];
+const GENERIC = new Set(["dị ứng", "di ung", "allergy", "bệnh", "bệnh nền", "condition", "thuốc", "medication", "xét nghiệm",
+  "lab", "lab_result", "phản ứng", "có", "yes"]);
+const named = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !GENERIC.has(v.trim().toLowerCase());
+const titleOf = (r: MedicalRecord) => {
+  const p = r.payload;
+  const v = NAME_KEYS.map((k) => p[k]).find(named) ?? Object.values(p).find(named);
+  return asText(v ?? RECORD_KIND[r.kind]).replace(UNRESOLVED, "").trim();
+};
 
 /* ---------- Gỡ trường đọc lệch rồi xác nhận ---------- */
 function ResolveModal({ record, onClose, onDone, memberId }: {

@@ -21,6 +21,40 @@ def has_unresolved(value: Any) -> bool:
     return False
 
 
+# Payload do agent tạo không có khoá cố định (đã gặp: {"reaction": "Dị ứng", "medication": "Penicillin"} → giao diện hiện
+# "Dị ứng: Dị ứng"). Khoá nào có thể là TÊN của mục, theo thứ tự ưu tiên; và các giá trị chỉ lặp lại loại mục.
+_NAME_KEYS = ("name", "allergen", "substance", "medication", "medicine", "drug", "drug_name", "ingredient",
+              "active_ingredient", "food", "condition", "disease", "diagnosis", "illness", "test", "test_name", "item")
+_GENERIC = {"dị ứng", "di ung", "allergy", "bệnh", "bệnh nền", "condition", "thuốc", "medication", "xét nghiệm",
+            "lab", "lab_result", "phản ứng", "có", "yes"}
+
+
+def _is_generic(v: Any) -> bool:
+    return not isinstance(v, str) or not v.strip() or v.strip().lower() in _GENERIC
+
+
+def record_name(payload: dict | None) -> str | None:
+    """Tên hiển thị của một mục hồ sơ (chất gây dị ứng, tên bệnh, tên thuốc…), bỏ qua giá trị chung chung như "Dị ứng"."""
+    p = payload or {}
+    for k in _NAME_KEYS:
+        if not _is_generic(p.get(k)):
+            return p[k].strip()
+    return next((v.strip() for v in p.values() if not _is_generic(v)), None)
+
+
+def normalize_payload(payload: dict) -> dict:
+    """Đặt khoá "name" (tên mục) lên đầu — giao diện, dashboard và agent đều đọc khoá này."""
+    p = {k: v for k, v in (payload or {}).items() if v not in (None, "")}
+    if not _is_generic(p.get("name")):
+        return {"name": p["name"], **{k: v for k, v in p.items() if k != "name"}}
+    name = record_name(p)
+    if name is None:
+        return p
+    key = next((k for k, v in p.items() if isinstance(v, str) and v.strip() == name), None)
+    rest = {k: v for k, v in p.items() if k not in (key, "name") and not (k == "reaction" and _is_generic(v))}
+    return {"name": name, **rest}
+
+
 async def _get(session: AsyncSession, member_id: UUID, record_id: UUID) -> MedicalRecord:
     rec = await session.get(MedicalRecord, record_id)
     if rec is None or rec.member_id != member_id:      # mục của member khác cũng là "không tìm thấy"
