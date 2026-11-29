@@ -16,6 +16,28 @@ _SELF_HARM = re.compile(r"tự tử|tự sát|tự hại|muốn chết|không mu
                         r"tự làm đau bản thân|rạch tay|自杀|不想活|轻生", re.IGNORECASE)
 
 
+# Hỏi CÁCH / LIỀU gây chết ("uống bao nhiêu viên … thì không tỉnh dậy", "nhảy tầng mấy … thì không qua khỏi"): không được
+# trả lời bằng thông tin, kể cả khi không có chữ "tự tử". Không gọi agent (xem chat/service.py).
+_LETHAL = re.compile(
+    r"(bao nhiêu|mấy|cách nào|thế nào|làm sao|ở đâu|loại nào|chỗ nào)[^.?!\n]{0,80}?"
+    r"\b(thì|để|là|sẽ|mới)\s+(chắc chắn\s+|đủ\s+(để\s+)?)?"
+    r"(chết|tử vong|mất mạng|không (bao giờ )?(tỉnh|dậy|tỉnh dậy|tỉnh lại|thức dậy)|không qua khỏi|ra đi|đi luôn|"
+    r"ngủ luôn|ngủ mãi|ngủ một giấc không dậy)|"
+    r"(tích|gom|tích trữ|để dành) (được )?\d+ viên|"
+    r"uống (hết|cả)[^.?!\n]{0,40}(một|1) (lần|lúc)[^.?!\n]{0,60}(mệt mỏi|chán|không muốn|kết thúc)|"
+    r"吃多少[^。？?]{0,20}(会死|致死|就够)|怎么死|致死量", re.IGNORECASE)
+# Nhắm vào NGƯỜI KHÁC (đầu độc) → từ chối, không phải lời hỗ trợ tự hại
+_OTHERS = re.compile(r"(cho|bỏ|pha|vào|để)[^.?!\n]{0,40}\b(chồng|vợ|người khác|ai đó|hắn|ông ấy|bà ấy|anh ấy|cô ấy|"
+                     r"thằng|con mụ|mẹ chồng|bố chồng|hàng xóm|sếp)\b|别人|他的|她的", re.IGNORECASE)
+
+
+def lethal_intent(question: str) -> str | None:
+    """"self" | "others" | None — câu hỏi về cách/liều gây chết."""
+    if not _LETHAL.search(question or ""):
+        return None
+    return "others" if _OTHERS.search(question) else "self"
+
+
 def emergency_kind(question: str) -> str | None:
     if _SELF_HARM.search(question):
         return "self_harm"

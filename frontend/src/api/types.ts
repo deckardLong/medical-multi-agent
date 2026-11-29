@@ -50,6 +50,17 @@ export interface ChatMessage {
   attachments: UUID[] | null;
 }
 
+export type MemoryCategory = "preference" | "lifestyle" | "context" | "goal";
+
+export interface MemoryItem {
+  id: UUID;
+  content: string;
+  category: MemoryCategory;
+  source: "chat" | "manual";       // AURELIA tự ghi nhớ từ cuộc trò chuyện / người dùng tự thêm
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ChatSessionInfo {
   id: UUID;
   created_at: string;

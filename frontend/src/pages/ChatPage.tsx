@@ -15,6 +15,7 @@ import { useToast } from "../state/ToastContext";
 import { useAsync } from "../lib/useAsync";
 import { MEMBER_TYPE, fmtDate, fmtTime } from "../lib/format";
 import { ConversationList } from "../components/ConversationList";
+import { MemoryCard } from "../components/MemoryCard";
 import { AvatarUploader } from "../components/AvatarUploader";
 import s from "./chat.module.css";
 
@@ -47,6 +48,7 @@ export default function ChatPage() {
   const [files, setFiles] = useState<Pending[]>([]);
   const [sending, setSending] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [memTick, setMemTick] = useState(0);        // tăng sau mỗi câu trả lời → khung ghi nhớ tải lại (trích nền)
   const [elapsed, setElapsed] = useState(0);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -135,6 +137,7 @@ export default function ChatPage() {
       await chat.ask(forMember, content, ids);              // chạy nền + hỏi kết quả (xem endpoints.ts)
       if (activeMember.current !== forMember) return;      // đã đổi sang thành viên khác trong lúc chờ
       await Promise.all([history.reload(), sessions.reload()]);   // id thật + câu trả lời đã lưu; tiêu đề/số tin trong danh sách
+      setMemTick((x) => x + 1);
       if (ids.length) pending.reload();
     } catch (err) {
       toast.error((err as Error).message);
@@ -308,6 +311,9 @@ export default function ChatPage() {
           <div className={s.kv}><span>Ảnh gửi trong cuộc này</span><span>{docsSent}</span></div>
           <div className={s.kv}><span>Mục hồ sơ đã xác nhận</span><span>{card?.confirmed_records ?? "—"}</span></div>
         </Card>
+        {/* thành viên tự quản lý hồ sơ: chủ gia đình không xem được ghi nhớ của họ (backend trả 404) → ẩn */}
+        {card?.health_visible !== false &&
+          <MemoryCard key={current.id} memberId={current.id} canWrite refreshKey={memTick} />}
         <Card tone="accent">
           <div className={s.eyebrow} style={{ color: "inherit", opacity: 0.8 }}><span>Cần bạn xem lại</span><Hourglass size={14} /></div>
           <h3 style={{ fontSize: 22, margin: "6px 0 4px" }}>

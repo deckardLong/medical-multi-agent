@@ -1,6 +1,6 @@
 import { api, ApiError } from "./client";
 import type {
-  CalendarEvent, ChatJob, ChatMessage, ChatSessionInfo, Dashboard, DocumentOut, EventType, Family, FamilyMember, MedicalRecord, MemberType,
+  CalendarEvent, ChatJob, ChatMessage, ChatSessionInfo, MemoryItem, Dashboard, DocumentOut, EventType, Family, FamilyMember, MedicalRecord, MemberType,
   Occurrence, RecordKind, RegisterIn, User, UUID,
 } from "./types";
 
@@ -57,6 +57,14 @@ export const chat = {
       if (Date.now() > deadline) throw new ApiError(504, "AURELIA trả lời quá lâu, vui lòng thử lại.");
     }
   },
+};
+
+/** Trí nhớ dài hạn của AURELIA về một thành viên (không chứa dị ứng/bệnh/thuốc — những thứ đó ở Hồ sơ). */
+export const memories = {
+  list: (memberId: UUID) => api<MemoryItem[]>(`${m(memberId)}/memories`),
+  add: (memberId: UUID, content: string) => api<MemoryItem>(`${m(memberId)}/memories`, { body: { content } }),
+  remove: (memberId: UUID, id: UUID) => api<void>(`${m(memberId)}/memories/${id}`, { method: "DELETE" }),
+  clear: (memberId: UUID) => api<void>(`${m(memberId)}/memories`, { method: "DELETE" }),
 };
 
 export const avatars = {

@@ -10,7 +10,7 @@ import s from "./legal.module.css";
  * Email liên hệ lấy từ VITE_CONTACT_EMAIL (không ghi cứng email cá nhân vào mã nguồn).
  */
 export const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() || "";
-const UPDATED = "28/11/2026";
+const UPDATED = "29/11/2026";
 
 function Contact() {
   return CONTACT_EMAIL
@@ -59,6 +59,10 @@ export function PrivacyPage() {
         <li><b>Hồ sơ sức khoẻ</b> bạn nhập hoặc xác nhận: dị ứng, bệnh nền, thuốc đang dùng, kết quả xét nghiệm.</li>
         <li><b>Nội dung trò chuyện</b> với AURELIA và <b>ảnh đơn thuốc</b> bạn tải lên.</li>
         <li><b>Lịch khám, lịch nhắc uống thuốc</b> bạn tạo hoặc xác nhận.</li>
+        <li><b>Ghi nhớ của AURELIA:</b> những điều bạn kể về thói quen, sở thích, hoàn cảnh, mục tiêu (ví dụ &quot;ăn
+          chay&quot;, &quot;làm ca đêm&quot;) được tự động ghi nhớ để các lần sau trả lời phù hợp hơn, cùng bản tóm tắt phần đầu
+          của các cuộc trò chuyện dài. Ghi nhớ <b>không</b> chứa dị ứng, bệnh, thuốc, xét nghiệm, số điện thoại hay
+          email. Bạn xem, xoá từng mục hoặc xoá hết trong khung &quot;AURELIA ghi nhớ&quot; ở trang trò chuyện.</li>
       </ul>
 
       <h2>2. Mục đích sử dụng</h2>
@@ -164,7 +168,7 @@ export function DataDeletionPage() {
           <ul>
             <li>tài khoản và liên kết Google/Facebook;</li>
             <li>gia đình, các thành viên do bạn quản lý và ảnh đại diện;</li>
-            <li>hồ sơ sức khoẻ, lịch, lịch sử trò chuyện, ảnh đơn thuốc đã tải lên.</li>
+            <li>hồ sơ sức khoẻ, lịch, lịch sử trò chuyện, ghi nhớ của AURELIA, ảnh đơn thuốc đã tải lên.</li>
           </ul>
         </li>
       </ol>
@@ -172,6 +176,12 @@ export function DataDeletionPage() {
         Nếu bạn là thành viên được liên kết vào gia đình của người khác, dữ liệu trong hồ sơ của chính bạn sẽ bị xoá; gia
         đình của người kia vẫn được giữ nguyên.
       </p>
+
+      <h2>Tự xoá một phần dữ liệu ngay trong ứng dụng</h2>
+      <ul>
+        <li><b>Cuộc trò chuyện:</b> trang trò chuyện → danh sách &quot;Cuộc trò chuyện&quot; → biểu tượng thùng rác.</li>
+        <li><b>Ghi nhớ của AURELIA:</b> trang trò chuyện → khung &quot;AURELIA ghi nhớ&quot; → xoá từng mục hoặc &quot;Xoá tất cả&quot;.</li>
+      </ul>
 
       <h2>Gỡ quyền truy cập Facebook</h2>
       <p>

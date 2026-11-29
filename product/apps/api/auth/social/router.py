@@ -6,6 +6,7 @@ from product.db.session import get_session
 from product.apps.api.auth.deps import get_current_user
 from product.apps.api.auth.schemas import TokenOut
 from product.apps.api.auth.security import create_access_token
+from product.apps.api.ratelimit import social_limit
 from . import service
 from .errors import ProviderUnavailable, SocialAuthError
 from .profile import SocialProfile
@@ -24,7 +25,7 @@ async def _verify(provider: OAuthProvider, token: str) -> SocialProfile:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e))
 
 
-@router.post("/{provider}", response_model=TokenOut)
+@router.post("/{provider}", response_model=TokenOut, dependencies=[Depends(social_limit)])
 async def social_login(provider: OAuthProvider, data: SocialTokenIn, session: AsyncSession = Depends(get_session)):
     profile = await _verify(provider, data.token)
     try:
@@ -36,7 +37,7 @@ async def social_login(provider: OAuthProvider, data: SocialTokenIn, session: As
     return TokenOut(access_token=create_access_token(str(user.id)))
 
 
-@router.post("/{provider}/link", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/{provider}/link", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(social_limit)])
 async def social_link(provider: OAuthProvider, data: SocialTokenIn, user=Depends(get_current_user),
                       session: AsyncSession = Depends(get_session)):
     profile = await _verify(provider, data.token)

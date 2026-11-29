@@ -15,6 +15,9 @@ from product.config import ProductEnv
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from .calendar.reminders import scan_and_send
 from .auth.social.router import router as social_router
+from .memory.router import router as memory_router
+from .chat import safety_guard
+import asyncio
 
 env = ProductEnv()
 log = logging.getLogger(__name__)
@@ -30,7 +33,10 @@ async def lifespan(_: FastAPI):
         scheduler.start()
     else:
         log.warning("Chưa cấu hình PRODUCT_SMTP_HOST — tắt job nhắc lịch qua email.")
+    # Nạp model phân loại an toàn ở nền (không chặn khởi động; /health trả lời ngay)
+    warm = asyncio.create_task(safety_guard.warm_up())
     yield
+    warm.cancel()
     if scheduler.running:
         scheduler.shutdown(wait=False)
 
@@ -57,3 +63,4 @@ app.include_router(records_router)
 app.include_router(calendar_router)
 app.include_router(dashboard_router)
 app.include_router(social_router)
+app.include_router(memory_router)

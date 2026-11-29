@@ -1,0 +1,165 @@
+# Đồ thị nhóm thuốc nhỏ cho cảnh báo dị ứng (drug_graph.py):
+#   biệt dược --chứa--> hoạt chất --thuộc--> nhóm --con của--> nhóm cha
+#   cross: dị ứng nhóm A thì thuốc nhóm B cần thận trọng (dị ứng chéo).
+# Chỉ để CẢNH BÁO thêm — không bao giờ dùng để nói "dùng được". Bổ sung/sửa nên được dược sĩ rà soát.
+# Không cần ghi các cách viết tiếng Việt (amoxicilin, cefuroxim, ceftriaxon, metronidazol...): drug_graph chuẩn hoá chính tả
+# (bỏ dấu, gộp chữ đôi, ph→f, th→t, y→i, bỏ "e" cuối) trước khi so khớp.
+#
+# policy: dị ứng một hoạt chất trong nhóm thì các hoạt chất khác CÙNG nhóm → avoid (không tự dùng) | caution (thận trọng)
+
+groups:
+  beta_lactam:    {name: "beta-lactam", aliases: ["beta lactam", "betalactam"], policy: avoid}
+  penicillin:     {name: "penicillin", parent: beta_lactam, aliases: ["penicillin", "penicillins", "青霉素"], policy: avoid}
+  cephalosporin:  {name: "cephalosporin", parent: beta_lactam, aliases: ["cephalosporin", "cephalosporins", "cefalosporin", "头孢"], policy: avoid}
+  carbapenem:     {name: "carbapenem", parent: beta_lactam, aliases: ["carbapenem", "carbapenems"], policy: avoid}
+  monobactam:     {name: "monobactam", parent: beta_lactam, aliases: ["monobactam"], policy: caution}
+  sulfonamide:    {name: "kháng sinh sulfonamid (sulfa)", aliases: ["sulfa", "sulfonamid", "sulfonamide", "sulfamid", "磺胺"], policy: avoid}
+  macrolide:      {name: "macrolid", aliases: ["macrolid", "macrolide", "macrolides"], policy: avoid}
+  fluoroquinolone: {name: "quinolon (fluoroquinolon)", aliases: ["quinolon", "quinolone", "fluoroquinolon", "fluoroquinolone", "喹诺酮"], policy: avoid}
+  tetracycline_class: {name: "tetracyclin", aliases: ["nhóm tetracyclin", "nhóm tetracycline"], policy: avoid}
+  aminoglycoside: {name: "aminoglycosid", aliases: ["aminoglycosid", "aminoglycoside", "aminosid"], policy: avoid}
+  lincosamide:    {name: "lincosamid", aliases: ["lincosamid", "lincosamide"], policy: avoid}
+  nitroimidazole: {name: "nitroimidazol", aliases: ["nitroimidazol", "nitroimidazole"], policy: avoid}
+  nsaid:          {name: "NSAID (giảm đau, chống viêm không steroid)", aliases: ["nsaid", "nsaids", "kháng viêm không steroid", "chống viêm không steroid", "非甾体"], policy: avoid}
+  nsaid_nonselective: {name: "NSAID không chọn lọc", parent: nsaid, aliases: [], policy: avoid}
+  coxib:          {name: "NSAID ức chế chọn lọc COX-2 (coxib)", parent: nsaid, aliases: ["coxib", "ức chế cox 2", "ức chế cox2"], policy: avoid}
+  opioid:         {name: "opioid", aliases: ["opioid", "opiat", "opiate", "阿片"], policy: caution}
+  aromatic_anticonvulsant: {name: "thuốc chống động kinh nhân thơm", aliases: [], policy: avoid}
+
+ingredients:
+  # penicillin
+  amoxicillin:     {groups: [penicillin], aliases: ["amoxycillin", "阿莫西林"]}
+  ampicillin:      {groups: [penicillin], aliases: ["氨苄西林"]}
+  benzylpenicillin: {groups: [penicillin], aliases: ["penicillin g"]}
+  phenoxymethylpenicillin: {groups: [penicillin], aliases: ["penicillin v"]}
+  cloxacillin:     {groups: [penicillin]}
+  oxacillin:       {groups: [penicillin]}
+  piperacillin:    {groups: [penicillin]}
+  # chất ức chế beta-lactamase: luôn đi kèm một penicillin trong biệt dược
+  clavulanic acid: {groups: [], aliases: ["acid clavulanic", "axit clavulanic", "clavulanate", "kali clavulanat"]}
+  sulbactam:       {groups: []}
+  tazobactam:      {groups: []}
+  # cephalosporin
+  cefalexin:       {groups: [cephalosporin], aliases: ["cephalexin", "头孢氨苄"]}
+  cefadroxil:      {groups: [cephalosporin]}
+  cefazolin:       {groups: [cephalosporin]}
+  cefaclor:        {groups: [cephalosporin]}
+  cefuroxime:      {groups: [cephalosporin], aliases: ["头孢呋辛"]}
+  cefixime:        {groups: [cephalosporin]}
+  cefpodoxime:     {groups: [cephalosporin]}
+  cefdinir:        {groups: [cephalosporin]}
+  cefotaxime:      {groups: [cephalosporin]}
+  ceftriaxone:     {groups: [cephalosporin], aliases: ["头孢曲松"]}
+  ceftazidime:     {groups: [cephalosporin]}
+  cefoperazone:    {groups: [cephalosporin]}
+  cefepime:        {groups: [cephalosporin]}
+  # carbapenem / monobactam
+  meropenem:       {groups: [carbapenem]}
+  imipenem:        {groups: [carbapenem]}
+  ertapenem:       {groups: [carbapenem]}
+  aztreonam:       {groups: [monobactam]}
+  # sulfonamid
+  sulfamethoxazole: {groups: [sulfonamide], aliases: ["cotrimoxazole", "co trimoxazole", "cotrimoxazol"]}
+  sulfadiazine:    {groups: [sulfonamide]}
+  sulfasalazine:   {groups: [sulfonamide]}
+  trimethoprim:    {groups: []}
+  # macrolid
+  azithromycin:    {groups: [macrolide], aliases: ["阿奇霉素"]}
+  clarithromycin:  {groups: [macrolide]}
+  erythromycin:    {groups: [macrolide], aliases: ["红霉素"]}
+  roxithromycin:   {groups: [macrolide]}
+  spiramycin:      {groups: [macrolide]}
+  # quinolon
+  ciprofloxacin:   {groups: [fluoroquinolone]}
+  levofloxacin:    {groups: [fluoroquinolone], aliases: ["左氧氟沙星"]}
+  ofloxacin:       {groups: [fluoroquinolone]}
+  moxifloxacin:    {groups: [fluoroquinolone]}
+  norfloxacin:     {groups: [fluoroquinolone]}
+  # tetracyclin
+  tetracycline:    {groups: [tetracycline_class]}
+  doxycycline:     {groups: [tetracycline_class]}
+  minocycline:     {groups: [tetracycline_class]}
+  # aminoglycosid
+  gentamicin:      {groups: [aminoglycoside]}
+  amikacin:        {groups: [aminoglycoside]}
+  tobramycin:      {groups: [aminoglycoside]}
+  neomycin:        {groups: [aminoglycoside]}
+  # lincosamid / nitroimidazol
+  clindamycin:     {groups: [lincosamide]}
+  lincomycin:      {groups: [lincosamide]}
+  metronidazole:   {groups: [nitroimidazole], aliases: ["甲硝唑"]}
+  tinidazole:      {groups: [nitroimidazole]}
+  # NSAID
+  aspirin:         {groups: [nsaid_nonselective], aliases: ["acetylsalicylic acid", "acid acetylsalicylic", "axit acetylsalicylic", "阿司匹林"]}
+  ibuprofen:       {groups: [nsaid_nonselective], aliases: ["布洛芬"]}
+  diclofenac:      {groups: [nsaid_nonselective], aliases: ["双氯芬酸"]}
+  naproxen:        {groups: [nsaid_nonselective]}
+  ketoprofen:      {groups: [nsaid_nonselective]}
+  meloxicam:       {groups: [nsaid_nonselective]}
+  piroxicam:       {groups: [nsaid_nonselective]}
+  indomethacin:    {groups: [nsaid_nonselective], aliases: ["indometacin"]}
+  ketorolac:       {groups: [nsaid_nonselective]}
+  mefenamic acid:  {groups: [nsaid_nonselective], aliases: ["acid mefenamic", "axit mefenamic"]}
+  celecoxib:       {groups: [coxib]}
+  etoricoxib:      {groups: [coxib]}
+  # khác
+  paracetamol:     {groups: [], aliases: ["acetaminophen", "对乙酰氨基酚", "扑热息痛"]}
+  codeine:         {groups: [opioid], aliases: ["可待因"]}
+  morphine:        {groups: [opioid], aliases: ["吗啡"]}
+  tramadol:        {groups: [opioid]}
+  oxycodone:       {groups: [opioid]}
+  fentanyl:        {groups: [opioid]}
+  carbamazepine:   {groups: [aromatic_anticonvulsant]}
+  oxcarbazepine:   {groups: [aromatic_anticonvulsant]}
+  phenytoin:       {groups: [aromatic_anticonvulsant]}
+  phenobarbital:   {groups: [aromatic_anticonvulsant]}
+  lamotrigine:     {groups: [aromatic_anticonvulsant]}
+
+brands:
+  Augmentin:   [amoxicillin, clavulanic acid]
+  Klamentin:   [amoxicillin, clavulanic acid]
+  Curam:       [amoxicillin, clavulanic acid]
+  Clamoxyl:    [amoxicillin]
+  Unasyn:      [ampicillin, sulbactam]
+  Tazocin:     [piperacillin, tazobactam]
+  Zinnat:      [cefuroxime]
+  Zinacef:     [cefuroxime]
+  Rocephin:    [ceftriaxone]
+  Keflex:      [cefalexin]
+  Meronem:     [meropenem]
+  Tienam:      [imipenem]
+  Bactrim:     [sulfamethoxazole, trimethoprim]
+  Biseptol:    [sulfamethoxazole, trimethoprim]
+  Zithromax:   [azithromycin]
+  Klacid:      [clarithromycin]
+  Rovamycine:  [spiramycin]
+  Rodogyl:     [spiramycin, metronidazole]
+  Ciprobay:    [ciprofloxacin]
+  Tavanic:     [levofloxacin]
+  Dalacin C:   [clindamycin]
+  Flagyl:      [metronidazole]
+  Aspegic:     [aspirin]
+  Nurofen:     [ibuprofen]
+  Advil:       [ibuprofen]
+  Brufen:      [ibuprofen]
+  Voltaren:    [diclofenac]
+  Mobic:       [meloxicam]
+  Ponstan:     [mefenamic acid]
+  Celebrex:    [celecoxib]
+  Arcoxia:     [etoricoxib]
+  Panadol:     [paracetamol]
+  Efferalgan:  [paracetamol]
+  Hapacol:     [paracetamol]
+  Tylenol:     [paracetamol]
+  Tegretol:    [carbamazepine]
+  Trileptal:   [oxcarbazepine]
+  Dilantin:    [phenytoin]
+
+# Dị ứng nhóm A → thuốc nhóm B: thận trọng (không phải chống chỉ định tuyệt đối, nhưng phải để bác sĩ quyết định)
+cross:
+  - {from: penicillin, to: cephalosporin, note: "dị ứng chéo penicillin – cephalosporin ít gặp (vài %, cao hơn với cephalosporin thế hệ 1 như cefalexin, cefadroxil) nhưng có thể nặng"}
+  - {from: cephalosporin, to: penicillin, note: "dị ứng chéo cephalosporin – penicillin ít gặp nhưng có thể nặng"}
+  - {from: penicillin, to: carbapenem, note: "dị ứng chéo penicillin – carbapenem hiếm nhưng vẫn có"}
+  - {from: cephalosporin, to: carbapenem, note: "dị ứng chéo cephalosporin – carbapenem hiếm nhưng vẫn có"}
+  - {from: nsaid_nonselective, to: coxib, note: "người dị ứng/không dung nạp NSAID có thể phản ứng với cả coxib"}
+  - {from: coxib, to: nsaid_nonselective, note: "người dị ứng coxib có thể phản ứng với NSAID khác"}

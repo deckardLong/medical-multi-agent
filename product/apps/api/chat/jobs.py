@@ -14,6 +14,7 @@ import uuid
 from dataclasses import dataclass, field
 from uuid import UUID
 from product.db.session import SessionLocal
+from product.apps.api import memory
 from . import service
 
 log = logging.getLogger(__name__)
@@ -49,6 +50,8 @@ async def _run(job: ChatJob, content: str, document_ids: list[UUID]) -> None:
         async with SessionLocal() as s:
             job.reply, _ = await service.send_message_traced(s, job.member_id, content, document_ids)
         job.status = "done"
+        # Sau khi đã có câu trả lời (client thấy ngay): trích ghi nhớ dài hạn + tóm tắt ngắn hạn
+        await memory.post_turn(job.member_id, job.reply.session_id, None, content, service.HISTORY_LIMIT)
     except ValueError as e:                   # vd document_ids không thuộc thành viên
         job.status, job.error = "error", str(e)
     except Exception:                         # noqa: BLE001 — lỗi model/DB: không lộ chi tiết nội bộ cho client
@@ -67,6 +70,13 @@ def start(member_id: UUID, content: str, document_ids: list[UUID]) -> ChatJob:
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
     return job
+
+
+def spawn(coro) -> None:
+    """Chạy nền một coroutine (giữ tham chiếu để không bị GC giữa chừng)."""
+    task = asyncio.create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
 
 
 def has_pending(member_id: UUID) -> bool:

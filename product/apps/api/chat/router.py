@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from product.db.models import FamilyMember
 from product.db.session import get_session
 from product.apps.api.members.deps import readable_member, writable_member
+from product.apps.api import memory
 from . import jobs, service
 from .schemas import ChatJobOut, ChatMessageOut, ChatSessionOut, SendMessageIn
 
@@ -13,9 +14,12 @@ router = APIRouter(prefix="/members/{member_id}/chat", tags=["chat"])
 async def send(data: SendMessageIn, member: FamilyMember = Depends(writable_member),
                session: AsyncSession = Depends(get_session)):
     try:
-        return await service.send_message(session, member.id, data.content, data.document_ids)
+        reply = await service.send_message(session, member.id, data.content, data.document_ids)
     except ValueError as e:                     # document_ids không thuộc member
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
+    # Trí nhớ chạy nền sau khi trả lời (không làm request này chậm thêm)
+    jobs.spawn(memory.post_turn(member.id, reply.session_id, None, data.content, service.HISTORY_LIMIT))
+    return reply
 
 
 @router.get("", response_model=list[ChatMessageOut])

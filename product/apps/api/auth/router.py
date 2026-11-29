@@ -1,5 +1,6 @@
-from fastapi import Depends, HTTPException, status, APIRouter
+from fastapi import Depends, HTTPException, Request, status, APIRouter
 from fastapi.security import OAuth2PasswordRequestForm
+from product.apps.api import ratelimit
 from .deps import get_current_user
 from sqlalchemy.ext.asyncio import AsyncSession
 from product.db.session import get_session
@@ -18,12 +19,21 @@ async def register(data: RegisterIn, session: AsyncSession = Depends(get_session
 
 # Login
 @router.post("/login", response_model=TokenOut)
-async def login(form: OAuth2PasswordRequestForm = Depends(), session: AsyncSession = Depends(get_session)):
+async def login(request: Request, form: OAuth2PasswordRequestForm = Depends(),
+                session: AsyncSession = Depends(get_session)):
     from .schemas import LoginIn
+    ip, email = ratelimit.client_ip(request), (form.username or "").strip().lower()
+    ratelimit.check(ratelimit.LOGIN_PER_IP, ip)
+    # Đã sai quá nhiều lần → từ chối TRƯỚC khi kiểm mật khẩu (kể cả mật khẩu đúng), không thì vẫn dò tiếp được
+    ratelimit.check(ratelimit.LOGIN_FAIL_PER_EMAIL_IP, f"{email}|{ip}", record=False)
+    ratelimit.check(ratelimit.LOGIN_FAIL_PER_EMAIL, email, record=False)
     try:
         token = await service.login(session, LoginIn(email=form.username, password=form.password))
     except ValueError as e:
+        ratelimit.LOGIN_FAIL_PER_EMAIL_IP.add(f"{email}|{ip}")
+        ratelimit.LOGIN_FAIL_PER_EMAIL.add(email)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
+    ratelimit.LOGIN_FAIL_PER_EMAIL_IP.reset(f"{email}|{ip}")
     return TokenOut(access_token=token)
 
 # Get me

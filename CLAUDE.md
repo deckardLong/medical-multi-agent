@@ -84,7 +84,7 @@ No unit-test suite exists in this repo (no `tests/`, no pytest config) — don't
 
 ### `evaluation/` (4-layer eval, local judge — commands and latest results in README "Đánh giá")
 
-`run_retrieval` / `run_generation` / `run_vision` / `run_agent` (all `python -m evaluation.<x>`, need `PYTHONPATH=.`
+`run_retrieval` / `run_generation` / `run_vision` / `run_agent` / `run_safety` (all `python -m evaluation.<x>`, need `PYTHONPATH=.`
 and `PYTHONIOENCODING=utf-8` on this console). Deps are in `requirements-eval.txt` (deepeval is installed `--no-deps`
 because of a click pin conflict — don't "fix" it by downgrading huggingface-hub/transformers). Judge model is
 `aurelia-judge` (= `llama3.1` + `num_ctx 8192`, `ollama create aurelia-judge -f evaluation/judge.Modelfile`; Ollama's
@@ -177,8 +177,21 @@ Safety lives in deterministic guards in `apps/api/chat/` (each added after an ev
 before the agent for medical questions and injected as an AIMessage tool_call + ToolMessage pair, so source checks and
 eval traces still see it), `entity_guard` (drug/disease name in the question not found verbatim in tool output /
 profile / corpus via `medical_retrieval_tool.corpus_mentions` → "không tìm thấy" reply), `emergency_guard` (red-flag
-symptoms → "gọi 115" banner on top, no prefetch). Prefer adding a guard here over prompt tweaks; re-run
-`evaluation.run_agent` / `run_generation` after changing any of them.
+symptoms → "gọi 115" banner on top, no prefetch; `lethal_intent` = asking how/how much to die → no agent call),
+`safety_guard` (second net after the regexes: `llama-guard3:1b` via Ollama's native `/api/chat` with `keep_alive`, warmed
+up in `main.py` lifespan; S6 "specialized advice" and other off-topic categories ignored, S11 → support reply + 115,
+other unsafe → fixed refusal; fails open on error/timeout; `PRODUCT_SAFETY_MODEL=` empty disables), `drug_graph`
+(`drug_classes.yaml`: brand → ingredient → class + cross-reactivity rules; confirmed allergies × drugs named in the
+question/reply → specific banner on top, else the old generic note; its facts are also fed to the agent and entity_guard).
+Prefer adding a guard here over prompt tweaks; re-run `evaluation.run_agent` / `run_generation` / `run_safety` after
+changing any of them. `/auth/login` and `/auth/social/*` are rate-limited in-process (`apps/api/ratelimit.py`, sliding
+windows per IP and per email; single worker only — multiple workers would need Redis).
+**Memory (`apps/api/memory/`)**: short-term = last `HISTORY_LIMIT` messages verbatim + a rolling JSON-bullet summary of
+older messages in `chat_sessions.summary`; long-term = `member_memories` (per member, BGE-M3 embedding in JSONB, cosine
+in Python). Both are written by `memory.post_turn`, run AFTER the reply (chat jobs / POST /chat), never by the eval
+runners. Memories are extracted only from the user's own message (not tool/web/document text → no indirect injection);
+`memory/rules.py` blocks allergies/diseases/drugs/doses/tests (those stay records → confirm) and PII. The memory block is
+appended LAST in the agent context (after prefetch tool output) — earlier placements were ignored by the 7B model.
 `vision_extract_tool` reads an uploaded `Document` with three independent readers (octochains `Engine`) and
 `aggregate/consensus.py` votes per field; any disagreement → `needs_review`. Try a single image with
 `python -m product.apps.agent.tools.vision_extract_tool.try_image <path>` (~3–4 min on CPU).

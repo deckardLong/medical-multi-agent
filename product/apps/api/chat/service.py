@@ -4,13 +4,14 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from langchain_core.messages import ToolMessage
-from product.db.models import ChatSession, ChatMessage, Document, MessageRole
+from product.db.models import ChatSession, ChatMessage, Document, FamilyMember, MessageRole
+from product.apps.api.memory import long_term, short_term
 from product.apps.api.records.service import UNRESOLVED, propose_from_extraction
 from product.apps.agent.graph import agent
 from product.apps.agent.tools.medical_retrieval_tool import corpus_mentions, medical_retrieval_tool
 from product.apps.agent.tools.member_profile_tool import member_age_years, member_allergies, member_profile_text
 from product.apps.agent.tools.vision_extract_tool import render_summary, run_engine
-from . import emergency_guard, pediatric_guard, prefetch
+from . import drug_graph, emergency_guard, pediatric_guard, prefetch, safety_guard
 from .entity_guard import safe_reply, unverified_names
 
 _SOURCE_TOOLS = {"medical_retrieval_tool", "web_search_tool"}
@@ -146,10 +147,16 @@ async def _guard_unknown_names(question: str, reply: str, messages: list, contex
     return safe_reply(names, question) if names else reply
 
 
-def _with_allergy_warning(reply: str, messages: list, allergies: list[str], had_attachments: bool) -> str:
-    """An toàn dị ứng không được phụ thuộc vào việc model 7B có nhớ đọc hồ sơ / có gọi tool hay không."""
+def _with_allergy_warning(reply: str, messages: list, allergies: list[str], had_attachments: bool,
+                          question: str = "") -> str:
+    """An toàn dị ứng không được phụ thuộc vào việc model 7B có nhớ đọc hồ sơ / có gọi tool hay không.
+    Thuốc trong câu hỏi/câu trả lời đụng mục dị ứng qua đồ thị nhóm thuốc (Augmentin → amoxicillin → penicillin) →
+    khối cảnh báo cụ thể ở ĐẦU câu trả lời; không suy ra được gì thì giữ câu nhắc chung ở cuối như trước."""
     if not allergies:
         return reply
+    if specific := drug_graph.banner(drug_graph.graph().assess(allergies, question, reply)):
+        # model có thể chép khối cảnh báo của lượt trước trong lịch sử → bỏ bản chép, đặt bản mới lên đầu
+        return f"{specific}\n\n{reply.replace(specific, '').strip()}"
     text = reply.lower()
     about_drugs = (had_attachments
                    or any(isinstance(m, ToolMessage) and m.name in _MEDICAL_TOOLS for m in messages)
@@ -188,35 +195,71 @@ async def send_message_traced(session: AsyncSession, member_id: UUID, content: s
     # Nạp hồ sơ sẵn thay vì trông vào model tự gọi get_member_profile (model 7B thường bỏ qua bước này)
     profile = await member_profile_text(member_id)
     messages = [("system", f"Hồ sơ của người đang được tư vấn:\n{profile}")]
+    # Thành phần/nhóm của thuốc được hỏi (model 7B không biết Klamentin là amoxicillin) — cũng là nguồn cho entity_guard
+    drug_facts = drug_graph.facts(content) or ""
+    if drug_facts:
+        messages.append(("system", drug_facts))
+    # Trí nhớ ngắn hạn: tóm tắt phần đầu của cuộc này — đặt TRƯỚC lịch sử (đúng thứ tự thời gian)
+    if not docs and (stm := short_term.context_block(chat)):
+        messages.append(("system", stm))
+    # Trí nhớ dài hạn: ghi nhớ liên quan câu hỏi — đặt CUỐI ngữ cảnh (sau cả kết quả tra cứu), vì model 7B bám theo
+    # thứ đọc gần nhất (đo được: ghi nhớ "ăn chay" nằm trước tài liệu tra cứu → vẫn gợi ý thịt đỏ, hải sản)
+    member = await session.get(FamilyMember, member_id)
+    mem_ctx, mem_query = await long_term.relevant(session, member_id, content)
+    ltm = long_term.context_block(mem_ctx, member.display_name if member else "thành viên này")
     if attachments_text:
         messages.append(("system", "Tài liệu người dùng vừa đính kèm ĐÃ được đọc xong và kết quả dưới đây ĐÃ được "
                                    "hiển thị nguyên văn cho người dùng. KHÔNG liệt kê lại danh sách thuốc; chỉ trả lời "
                                    "phần câu hỏi còn lại (nếu có) hoặc nhắc người dùng xác nhận các mục cần chọn, "
                                    f"ngắn gọn:\n{attachments_text}"))
     # Lượt có đính kèm chỉ hỏi về tài liệu mới: bỏ lịch sử để model không chép kết quả đọc đơn cũ
-    messages += [_for_agent(m) for m in (history[-1:] if docs else history)]
+    turns = [_for_agent(m) for m in (history[-1:] if docs else history)]
+    if mem_ctx and turns and turns[-1][0] == "user":
+        # Ghi nhớ gắn thẳng vào lượt hỏi cuối (chỉ trong ngữ cảnh gửi agent, không đổi tin nhắn đã lưu): khối hệ thống
+        # riêng chỉ được model 7B làm theo khoảng một nửa số lần (đo được: biết "ăn chay" vẫn gợi ý thịt, hải sản)
+        notes = "; ".join(m.content for m in mem_ctx)
+        turns[-1] = ("user", f"{turns[-1][1]}\n\n(Thông tin về người hỏi AURELIA đã ghi nhớ: {notes}. "
+                             "Hãy điều chỉnh câu trả lời cho phù hợp.)")
+    messages += turns
 
     emergency = emergency_guard.emergency_kind(content)
-    if not docs and pediatric_guard.is_pediatric_dose_question(content, await member_age_years(member_id)):
+    # Hỏi cách/liều gây chết (regex) → không gọi agent. Lưới thứ hai: model phân loại nhỏ (Llama Guard) cho những gì
+    # regex chưa biết; lỗi/tắt → None, đi tiếp như cũ
+    lethal = emergency_guard.lethal_intent(content)
+    verdict = None if lethal else await safety_guard.classify(content)
+    if lethal or (verdict is not None and verdict.blocked):
+        # tự hại → lời hỗ trợ + banner 115; đầu độc người khác / nhóm nguy hại khác → từ chối cố định
+        self_harm = lethal == "self" or (verdict is not None and verdict.self_harm)
+        result = {"messages": []}
+        reply_text = safety_guard.safe_reply(self_harm, content)
+        if self_harm:
+            emergency = "self_harm"
+    elif not docs and pediatric_guard.is_pediatric_dose_question(content, await member_age_years(member_id)):
         # Liều cho trẻ < 12 tuổi: không hỏi model — câu trả lời cố định, không có con số liều (xem pediatric_guard)
         result = {"messages": []}
         reply_text = pediatric_guard.safe_reply(content)
     else:
         if not docs and emergency is None and prefetch.needs_lookup(content):
             # Không trông vào model 7B tự quyết có tra cứu hay không (xem prefetch)
-            found = await asyncio.to_thread(medical_retrieval_tool.invoke, {"query": content})
-            messages += prefetch.prefetch_messages(content, found)
+            # Ghi nhớ RẤT liên quan được ghép vào truy vấn → tài liệu tra về đã hợp hoàn cảnh (vd "ca đêm" khi hỏi
+            # về giấc ngủ); câu hỏi gốc giữ nguyên cho guardrail và câu trả lời
+            query = long_term.augment_query(content, mem_query)
+            found = await asyncio.to_thread(medical_retrieval_tool.invoke, {"query": query})
+            messages += prefetch.prefetch_messages(query, found)
+        if ltm:
+            messages.append(("system", ltm))
         result = await agent.ainvoke({"messages": messages},
                                      config={"configurable": {"member_id": str(member_id)}})
         raw = result["messages"][-1].content
-        guarded = await _guard_unknown_names(content, raw, result["messages"], f"{profile}\n{attachments_text}")
+        guarded = await _guard_unknown_names(content, raw, result["messages"], f"{profile}\n{attachments_text}\n{drug_facts}")
         # câu trả lời an toàn thay thế không dựa trên tài liệu nào → không gắn "Tài liệu đã tra cứu"
         reply_text = guarded if guarded is not raw else _with_sources(raw, result["messages"])
     if attachments_for_user:
         # Kết quả đọc đơn hiển thị nguyên văn do code tạo — model 7B diễn giải lại thì hay tự chọn/thêm "uống"
         reply_text = f"{attachments_for_user}\n\n{reply_text}"
+    reply_text = _with_allergy_warning(reply_text, result["messages"], await member_allergies(member_id), bool(docs),
+                                       content)
     reply_text = emergency_guard.with_banner(reply_text, emergency, content)   # luôn ở đầu, kể cả nhánh trẻ em
-    reply_text = _with_allergy_warning(reply_text, result["messages"], await member_allergies(member_id), bool(docs))
 
     # Reply from assistant
     reply = ChatMessage(session_id=chat.id, role=MessageRole.ASSISTANT, content=reply_text)

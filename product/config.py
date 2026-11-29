@@ -9,11 +9,20 @@ class ProductEnv(BaseSettings):
     cors_origins: str = ""
     jwt_secret: str = "change-me"
     jwt_expire_minutes: int = 60 * 24
+    # Giới hạn tần suất /auth/login và /auth/social/* (apps/api/ratelimit.py). Chỉ tắt khi chạy test tải.
+    rate_limit_enabled: bool = True
 
     # ======= LLM Model =======
     llm_base_url: str = "http://localhost:11434/v1"
     llm_api_key: str = "ollama"
     llm_model: str = "qwen2.5:7b-instruct"
+
+    # Lưới an toàn thứ hai sau các guard regex (chat/safety_guard.py): model phân loại chạy trên cùng Ollama.
+    # Trống = tắt. Chưa `ollama pull` model → tự bỏ qua (fail-open), ghi cảnh báo vào log.
+    safety_model: str = "llama-guard3:1b"
+    safety_timeout_seconds: float = 20
+    # Câu bị model phân loại báo nguy hại → hỏi lại model chat (llm_model) trước khi chặn; tắt = tin thẳng model phân loại
+    safety_confirm: bool = True
 
     tavily_api_key: str = ""
     vlm_model: str = "qwen2.5vl:7b"
