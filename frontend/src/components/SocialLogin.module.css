@@ -93,6 +93,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Chữ "Google"/"Facebook": cùng gradient neon với logo; theme tối thêm quầng sáng nhẹ như logo */
+.brand {
+  background: linear-gradient(90deg, var(--c-accent), var(--c-accent2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+:global([data-theme="dark"]) .brand {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c-accent) 55%, transparent));
+}
 .spin {
   animation: spin 1.4s linear infinite;
   color: var(--c-accent);

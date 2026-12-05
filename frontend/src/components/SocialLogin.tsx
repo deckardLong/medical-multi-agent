@@ -7,10 +7,12 @@ import s from "./SocialLogin.module.css";
 export type SocialProvider = "google" | "facebook";
 type Text = "signin_with" | "signup_with" | "continue_with";
 
-const LABEL: Record<Text, (name: string) => string> = {
-  signin_with: (n) => `Đăng nhập bằng ${n}`,
-  signup_with: (n) => `Đăng ký bằng ${n}`,
-  continue_with: (n) => `Tiếp tục với ${n}`,
+// Tên nhà cung cấp tô cùng gradient neon với logo (--c-accent → --c-accent2), phần chữ còn lại giữ màu nút
+const brand = (n: string) => <span className={s.brand}>{n}</span>;
+const LABEL: Record<Text, (name: string) => ReactNode> = {
+  signin_with: (n) => <>Đăng nhập bằng {brand(n)}</>,
+  signup_with: (n) => <>Đăng ký bằng {brand(n)}</>,
+  continue_with: (n) => <>Tiếp tục với {brand(n)}</>,
 };
 
 /*
@@ -59,7 +61,7 @@ function FacebookLogo() {
 }
 
 /** Hai nút giống hệt nhau: logo cố định ở cột trái, chữ căn giữa, cột phải đối xứng để chữ không lệch. */
-function Face({ logo, label, busy }: { logo: ReactNode; label: string; busy: boolean }) {
+function Face({ logo, label, busy }: { logo: ReactNode; label: ReactNode; busy: boolean }) {
   return (
     <>
       <span className={s.logo}>{busy ? <Loader2 size={18} className={s.spin} /> : logo}</span>
@@ -158,7 +160,7 @@ export function SocialLogin({ onToken, facebook, text = "signin_with", divider =
         {showFacebook && (
           <button type="button" className={s.btn} style={skin} disabled={off}
                   onClick={() => { setError(null); setBusy("facebook"); startFacebookRedirect(facebook.mode, facebook); }}>
-            <Face logo={<FacebookLogo />} label={busy === "facebook" ? "Đang kết nối Facebook…" : LABEL[text]("Facebook")}
+            <Face logo={<FacebookLogo />} label={busy === "facebook" ? <>Đang kết nối {brand("Facebook")}…</> : LABEL[text]("Facebook")}
                   busy={busy === "facebook"} />
           </button>
         )}
