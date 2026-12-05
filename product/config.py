@@ -11,6 +11,12 @@ class ProductEnv(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
     # Giới hạn tần suất /auth/login và /auth/social/* (apps/api/ratelimit.py). Chỉ tắt khi chạy test tải.
     rate_limit_enabled: bool = True
+    # Tài khoản dùng thử chung (mật khẩu công khai trong README). Với email này: không gắn Google/Facebook được,
+    # không bị khoá theo email khi người khác cố tình nhập sai, không gửi email nhắc lịch. Trống = không có.
+    demo_email: str = ""
+
+    def is_demo(self, email: str | None) -> bool:
+        return bool(self.demo_email) and (email or "").strip().lower() == self.demo_email.strip().lower()
 
     # ======= LLM Model =======
     llm_base_url: str = "http://localhost:11434/v1"

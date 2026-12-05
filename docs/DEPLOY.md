@@ -13,41 +13,63 @@ Trình duyệt ──► Vercel: React (frontend/)             VITE_API_BASE
 
 Frontend gọi **thẳng** API trên Render (không proxy qua Vercel), vì mỗi câu chat có thể mất 20–60 giây.
 
-## Phương án miễn phí: Vercel + Cloudflare Tunnel về máy của bạn
+## Phương án miễn phí: Vercel + tunnel về máy của bạn
 
-Frontend trên Vercel (gói miễn phí). Backend, Postgres, Qdrant và Ollama **chạy trên máy bạn như khi dev**; Cloudflare
-Quick Tunnel (miễn phí, không cần tài khoản) cấp một URL `https://….trycloudflare.com` trỏ về `127.0.0.1:8000`.
-Không phải mở port router; Postgres, Qdrant, Ollama không bị lộ ra ngoài (tunnel chỉ trỏ vào API). Dữ liệu sức khoẻ
-không rời máy bạn. Đổi lại: **máy phải bật** thì web mới chạy, và tốc độ như khi chạy local.
+Frontend trên Vercel (gói miễn phí). Backend, Postgres, Qdrant và Ollama **chạy trên máy bạn như khi dev**; một
+tunnel miễn phí mở **chỉ API** (`127.0.0.1:8000`) ra Internet bằng HTTPS. Không phải mở port router; Postgres, Qdrant,
+Ollama không bị lộ ra ngoài. Dữ liệu sức khoẻ không rời máy bạn. Đổi lại: **máy phải bật** thì web mới chạy, và tốc độ
+như khi chạy local.
 
-**Giới hạn 100 giây của Cloudflare**: request nào quá ~100 giây bị cắt (lỗi 524). Đọc ảnh đơn thuốc trên CPU mất
-3–10 phút, nên frontend dùng chat **chạy nền + hỏi kết quả**: `POST /members/{id}/chat/jobs` trả ngay `job_id`,
-frontend hỏi `GET …/chat/jobs/{job_id}` mỗi 2.5 giây. Đã thử qua tunnel: đọc đơn xong sau ~10 phút, không request nào
-quá 40 giây. (Khi PaddleOCR đang chạy, API phản hồi chậm hơn hẳn vì PaddleOCR giữ GIL của Python.)
+| Tunnel | URL | Cần gì | Ghi chú |
+|---|---|---|---|
+| **Tailscale Funnel** (mặc định) | **Cố định**: `https://<tên-máy>.<tailnet>.ts.net` | Tài khoản Tailscale (gói Personal miễn phí, phi thương mại) | Đặt `VITE_API_BASE` trên Vercel **một lần**. Băng thông có giới hạn nhưng Tailscale không công bố con số; tính năng còn beta |
+| Cloudflare Quick Tunnel (dự phòng) | **Đổi mỗi lần chạy**: `https://….trycloudflare.com` | Không cần tài khoản | Mỗi lần chạy phải sửa `VITE_API_BASE` + Redeploy. Cắt request quá ~100 giây |
 
-### Lần đầu
+**Chat chạy nền**: đọc ảnh đơn thuốc trên CPU mất 3–10 phút, lâu hơn giới hạn của proxy, nên frontend dùng
+`POST /members/{id}/chat/jobs` (trả ngay `job_id`) rồi hỏi `GET …/chat/jobs/{job_id}` mỗi 2.5 giây — không request
+nào phải giữ kết nối lâu, dùng được với cả hai tunnel. (Khi PaddleOCR đang chạy, API phản hồi chậm hơn hẳn vì
+PaddleOCR giữ GIL của Python.)
 
-1. Cài cloudflared: `winget install --id Cloudflare.cloudflared`
-2. Chọn tên project Vercel trước (ví dụ `aurelia-family`) → frontend sẽ ở `https://aurelia-family.vercel.app`.
+### Lần đầu (Tailscale Funnel)
+
+1. Cài Tailscale và đăng nhập (tài khoản Google/GitHub/Microsoft đều được):
+   ```powershell
+   winget install --id Tailscale.Tailscale
+   ```
+   Mở Tailscale từ khay hệ thống → **Log in**.
+2. Bật Funnel cho tailnet: chạy script ở bước 4. Lần đầu, lệnh `tailscale funnel` in ra một đường link
+   `https://login.tailscale.com/...` → mở link, bấm bật (Tailscale tự bật MagicDNS, chứng chỉ HTTPS và quyền Funnel
+   cho máy này) → script tự chạy tiếp.
+3. Chọn tên project Vercel (ví dụ `aurelia-family`) → frontend ở `https://aurelia-family.vercel.app`.
    Thêm vào `.env`: `PRODUCT_CORS_ORIGINS=https://aurelia-family.vercel.app`
-3. Chạy backend + tunnel (giữ cửa sổ mở):
+4. Chạy backend + Funnel:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\start-public.ps1
    ```
-   Script bật Docker (Postgres + Qdrant), Ollama, API trên `127.0.0.1:8000`, tunnel, rồi in **URL công khai**
-   (cũng ghi ở `logs\public-url.txt`). URL mới cần vài giây để DNS nhận.
-4. [vercel.com/new](https://vercel.com/new) → import repo GitHub → **Project Name** đúng tên ở bước 2 →
-   **Root Directory: `frontend`** → Environment Variables: `VITE_API_BASE` = URL ở bước 3 → **Deploy**.
-5. Mở `https://aurelia-family.vercel.app`, đăng ký, thử chat. Kiểm tra theo mục 4 (checklist) bên dưới.
+   Script bật Docker (Postgres + Qdrant), Ollama, API trên `127.0.0.1:8000`, Funnel, rồi in **URL công khai cố định**
+   (cũng ghi ở `logs\public-url.txt`). Funnel chạy trong dịch vụ Tailscale nên không cần giữ cửa sổ script.
+5. [vercel.com/new](https://vercel.com/new) → import repo GitHub → **Project Name** đúng tên ở bước 3 →
+   **Root Directory: `frontend`** → Environment Variables: `VITE_API_BASE` = URL ở bước 4 → **Deploy**.
+   Nếu project Vercel đã có: sửa `VITE_API_BASE` sang URL `.ts.net` → **Redeploy** — lần cuối cùng phải làm việc này.
+6. Mở `https://aurelia-family.vercel.app`, đăng ký, thử chat. Kiểm tra theo mục 4 (checklist) bên dưới.
 
 ### Những lần sau
 
-Mỗi lần chạy `start-public.ps1`, Quick Tunnel cấp **URL mới** → Vercel → Settings → Environment Variables →
-sửa `VITE_API_BASE` → Deployments → **Redeploy** (khoảng 1 phút). Tắt: Ctrl+C cửa sổ script, rồi
-`scripts\stop-public.ps1`.
+Chạy lại `scripts\start-public.ps1` — URL giữ nguyên, không phải đụng tới Vercel. Tắt: `scripts\stop-public.ps1`
+(tắt API và gỡ Funnel, URL `.ts.net` ngừng nhận truy cập).
 
-Muốn URL **cố định** (không phải Redeploy): tạo Named Tunnel trong Cloudflare Zero Trust, cần một domain trỏ về
-Cloudflare (domain là phần duy nhất mất tiền).
+Kiểm tra IP thật: giới hạn tần suất đăng nhập (`ratelimit.py`) đếm theo IP. Sau khi có người đăng nhập qua URL
+`.ts.net`, xem `logs\api.log`: dòng `POST /auth/login` phải hiện IP của người dùng, không phải `127.0.0.1`. Nếu chỉ
+thấy `127.0.0.1`, mọi người đang dùng chung một bộ đếm theo IP (giới hạn theo email vẫn đúng).
+
+### Dùng Cloudflare Quick Tunnel thay thế
+
+```powershell
+winget install --id Cloudflare.cloudflared
+powershell -ExecutionPolicy Bypass -File scripts\start-public.ps1 -Tunnel cloudflare
+```
+Giữ cửa sổ mở (Ctrl+C để tắt). URL **mới mỗi lần chạy** → Vercel → Settings → Environment Variables → sửa
+`VITE_API_BASE` → Deployments → **Redeploy** (khoảng 1 phút).
 
 ---
 

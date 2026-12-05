@@ -38,7 +38,7 @@ async def _collect(now: datetime, window_end: datetime) -> list[_Due]:
                 continue
             member = await session.get(FamilyMember, event.member_id)
             to = await recipient_email(session, member, await session.get(Family, member.family_id))
-            if to:
+            if to and not ProductEnv().is_demo(to):   # email demo không có hộp thư → chỉ làm Gmail bị trả thư
                 due += [_Due(event.id, t, event.title, member.display_name, to) for t in times]
     return due
 

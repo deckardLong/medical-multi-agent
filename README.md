@@ -22,9 +22,19 @@
 </p>
 
 > **Demo:** [medical-multi-agent.vercel.app](https://medical-multi-agent.vercel.app)
-> Backend chạy trên máy cá nhân và được mở ra Internet qua Cloudflare Tunnel ([docs/DEPLOY.md](docs/DEPLOY.md)), nên demo
+> Backend chạy trên máy cá nhân và được mở ra Internet qua Tailscale Funnel ([docs/DEPLOY.md](docs/DEPLOY.md)), nên demo
 > chỉ hoạt động khi máy đang bật. Model chạy trên CPU: mỗi câu trả lời mất từ vài chục giây tới khoảng 3 phút, đọc ảnh
 > đơn thuốc mất 5–10 phút. Vui lòng không nhập thông tin sức khoẻ thật khi dùng thử.
+
+**Tài khoản dùng thử** (không cần đăng ký):
+
+| Email | Mật khẩu |
+|---|---|
+| `demo@medical-multi-agent.vercel.app` | `AureliaDemo@2026` |
+
+Đây là tài khoản **dùng chung**: những gì bạn nhập (hồ sơ, lịch, ảnh, lịch sử chat) người thử khác cũng thấy, nên đừng
+nhập thông tin thật. Tài khoản này không liên kết được Google/Facebook và không gửi email nhắc lịch. Muốn dữ liệu riêng
+thì đăng ký tài khoản mới hoặc đăng nhập bằng Google/Facebook.
 
 **AURELIA** là trợ lý sức khoẻ gia đình. AURELIA trả lời câu hỏi y khoa bằng cách tra cứu kho tài liệu y tế đa ngôn ngữ
 (tiếng Việt, tiếng Trung). Kho được tìm kiếm bằng hybrid search (dense + sparse) trên Qdrant. Hệ thống quản lý
@@ -244,8 +254,8 @@ npm install
 npm run dev                          # http://127.0.0.1:5173
 ```
 
-**Deploy**: xem [docs/DEPLOY.md](docs/DEPLOY.md). Miễn phí: Vercel + Cloudflare Tunnel về máy này
-(`scripts\start-public.ps1`). Trả phí: Vercel + Render (có sẵn `Dockerfile`, `render.yaml`).
+**Deploy**: xem [docs/DEPLOY.md](docs/DEPLOY.md). Miễn phí: Vercel + Tailscale Funnel về máy này, URL cố định
+(`scripts\start-public.ps1`; dự phòng: `-Tunnel cloudflare`). Trả phí: Vercel + Render (có sẵn `Dockerfile`, `render.yaml`).
 
 **Dựng chỉ mục Qdrant**: chỉ cần làm lần đầu. Bước embedding nên chạy trên máy có GPU.
 
@@ -266,6 +276,7 @@ python -m retrieval.promote --min-points 1
 | `PRODUCT_TAVILY_API_KEY` | Bật tìm kiếm web |
 | `PRODUCT_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | Gửi email nhắc lịch. Để trống host thì tắt chức năng nhắc |
 | `PRODUCT_REMINDER_LEAD_MINUTES` | Nhắc trước bao nhiêu phút (mặc định 60) |
+| `PRODUCT_DEMO_EMAIL` | Email của tài khoản dùng thử chung: không gắn Google/Facebook được, không bị khoá theo email khi bị nhập sai mật khẩu nhiều lần, không gửi email nhắc lịch |
 | `QDRANT_URL` | Địa chỉ Qdrant |
 
 Danh sách đầy đủ có trong [`.env.example`](.env.example).

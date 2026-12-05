@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from product.config import ProductEnv
 from product.db.models import OAuthAccount, OAuthProvider
 from product.db.session import get_session
 from product.apps.api.auth.deps import get_current_user
@@ -40,6 +41,9 @@ async def social_login(provider: OAuthProvider, data: SocialTokenIn, session: As
 @router.post("/{provider}/link", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(social_limit)])
 async def social_link(provider: OAuthProvider, data: SocialTokenIn, user=Depends(get_current_user),
                       session: AsyncSession = Depends(get_session)):
+    if ProductEnv().is_demo(user.email):
+        # Tài khoản dùng chung: gắn vào thì Google/Facebook của người thử bị kẹt với tài khoản demo
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Tài khoản dùng thử không liên kết được Google/Facebook")
     profile = await _verify(provider, data.token)
     try:
         await service.link(session, user, profile)
