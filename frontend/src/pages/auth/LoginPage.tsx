@@ -47,7 +47,7 @@ export default function LoginPage() {
           Đăng nhập
         </Button>
       </form>
-      <SocialLogin disabled={busy} onToken={async (provider, token) => {
+      <SocialLogin disabled={busy} facebook={{ mode: "login", remember, next: from }} onToken={async (provider, token) => {
         await loginSocial(provider, token, remember);
         navigate(from, { replace: true });
       }} />

@@ -31,7 +31,8 @@ export function LinkedAccounts() {
       ))}
       {linked.data && missing.length > 0 && (
         <div className={s.linkBox}>
-          <SocialLogin divider={false} text="continue_with" only={missing} onToken={async (provider, token) => {
+          <SocialLogin divider={false} text="continue_with" only={missing} facebook={{ mode: "link" }}
+                       onToken={async (provider, token) => {
             await auth.link(provider, token);
             toast.success(`Đã liên kết ${LABEL[provider]}. Lần sau có thể đăng nhập bằng ${LABEL[provider]}.`);
             await linked.reload();

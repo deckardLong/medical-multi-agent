@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/layout/AppShell";
+import { FacebookRedirectHandler } from "./components/FacebookRedirectHandler";
 import AuthLayout from "./pages/auth/AuthLayout";
 import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
@@ -12,6 +13,8 @@ export default function App() {
   if (!ready) return null;          // đang kiểm tra token cũ: không render gì để tránh nháy trang đăng nhập
 
   return (
+    <>
+    <FacebookRedirectHandler />
     <Routes>
       {/* Trang công khai, không cần đăng nhập (Meta/Google yêu cầu URL công khai khi bật đăng nhập mạng xã hội) */}
       <Route path="/privacy" element={<PrivacyPage />} />
@@ -29,5 +32,6 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

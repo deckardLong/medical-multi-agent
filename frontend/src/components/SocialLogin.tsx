@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import { FACEBOOK_APP_ID, GOOGLE_CLIENT_ID, facebookAccessToken, preloadFacebook, renderGoogleButton } from "../lib/social";
+import { FACEBOOK_APP_ID, GOOGLE_CLIENT_ID, renderGoogleButton, startFacebookRedirect, type FacebookMode } from "../lib/social";
 import { useUI } from "../theme/ThemeProvider";
 import s from "./SocialLogin.module.css";
 
@@ -71,11 +71,13 @@ function Face({ logo, label, busy }: { logo: ReactNode; label: string; busy: boo
 
 /**
  * Nút đăng nhập Google + Facebook. Không có VITE_GOOGLE_CLIENT_ID / VITE_FACEBOOK_APP_ID thì không hiện gì.
- * onToken nhận token của nhà cung cấp; chỗ gọi gửi nó cho backend (đăng nhập hoặc liên kết).
+ * onToken nhận ID token Google; chỗ gọi gửi nó cho backend (đăng nhập hoặc liên kết).
+ * Facebook rời trang (chuyển sang facebook.com rồi quay về) → token được xử lý ở FacebookRedirectHandler theo `facebook`.
  */
-export function SocialLogin({ onToken, text = "signin_with", divider = true, disabled = false,
+export function SocialLogin({ onToken, facebook, text = "signin_with", divider = true, disabled = false,
                              only = ["google", "facebook"] }: {
   onToken: (provider: SocialProvider, token: string) => Promise<void>;
+  facebook: { mode: FacebookMode; remember?: boolean; next?: string };
   text?: Text;
   divider?: boolean;
   disabled?: boolean;
@@ -125,7 +127,12 @@ export function SocialLogin({ onToken, text = "signin_with", divider = true, dis
       .catch(() => setGoogle("failed"));
   }, [text, width, showGoogle]);
 
-  useEffect(preloadFacebook, []);
+  // Đã chuyển sang facebook.com rồi bấm Back: trình duyệt khôi phục trang từ bộ nhớ đệm (bfcache) với nút vẫn đang xoay
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setBusy(null); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   if (!showGoogle && !showFacebook) return null;
   const off = !!busy || disabled;
@@ -150,7 +157,7 @@ export function SocialLogin({ onToken, text = "signin_with", divider = true, dis
         )}
         {showFacebook && (
           <button type="button" className={s.btn} style={skin} disabled={off}
-                  onClick={() => void run("facebook", facebookAccessToken)}>
+                  onClick={() => { setError(null); setBusy("facebook"); startFacebookRedirect(facebook.mode, facebook); }}>
             <Face logo={<FacebookLogo />} label={busy === "facebook" ? "Đang kết nối Facebook…" : LABEL[text]("Facebook")}
                   busy={busy === "facebook"} />
           </button>

@@ -105,7 +105,8 @@ export default function RegisterPage() {
         <Button type="submit" variant="primary" icon={UserPlus} loading={busy} block>Đăng ký</Button>
       </form>
       {/* Đăng ký bằng Google/Facebook: backend tự tạo tài khoản + gia đình nếu email chưa có */}
-      <SocialLogin text="signup_with" disabled={busy} onToken={async (provider, token) => {
+      <SocialLogin text="signup_with" disabled={busy} facebook={{ mode: "login", remember: true, next: "/" }}
+                   onToken={async (provider, token) => {
         await loginSocial(provider, token, true);
         navigate("/", { replace: true });
       }} />
