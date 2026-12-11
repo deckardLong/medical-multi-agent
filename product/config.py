@@ -11,6 +11,13 @@ class ProductEnv(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
     # Giới hạn tần suất /auth/login và /auth/social/* (apps/api/ratelimit.py). Chỉ tắt khi chạy test tải.
     rate_limit_enabled: bool = True
+    # Chat (apps/api/chat/jobs.py): model chạy trên CPU nên giới hạn tải để một người không chiếm hết máy.
+    chat_concurrency: int = 2             # số câu hỏi được xử lý cùng lúc; các câu sau xếp hàng
+    chat_queue_max: int = 10              # tổng số câu đang xử lý + đang xếp hàng; vượt → 503 "hệ thống đang bận"
+    chat_per_hour: int = 20               # số câu hỏi mỗi người mỗi giờ (tài khoản demo: tính theo người + IP)
+    chat_max_chars: int = 2000            # độ dài tối đa một câu hỏi
+    register_per_hour: int = 5            # số tài khoản tạo mới mỗi IP mỗi giờ (/auth/register)
+
     # Tài khoản dùng thử chung (mật khẩu công khai trong README). Với email này: không gắn Google/Facebook được,
     # không bị khoá theo email khi người khác cố tình nhập sai, không gửi email nhắc lịch. Trống = không có.
     demo_email: str = ""

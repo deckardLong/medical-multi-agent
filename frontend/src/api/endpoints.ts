@@ -45,13 +45,16 @@ export const chat = {
    * Gửi câu hỏi chạy nền rồi hỏi kết quả mỗi 2.5s. Không request nào kéo dài, nên đi qua proxy cắt request dài
    * (Cloudflare Tunnel ~100s) vẫn được — đọc ảnh đơn thuốc trên CPU mất 3–5 phút.
    */
-  ask: async (memberId: UUID, content: string, documentIds: UUID[] = [], opts: { signal?: AbortSignal } = {}) => {
+  ask: async (memberId: UUID, content: string, documentIds: UUID[] = [],
+              opts: { signal?: AbortSignal; onQueue?: (position: number | null) => void } = {}) => {
     const job = await api<ChatJob>(`${m(memberId)}/chat/jobs`, { body: { content, document_ids: documentIds } });
+    opts.onQueue?.(job.queue_position);
     const deadline = Date.now() + 20 * 60 * 1000;
     for (;;) {
       await new Promise((r) => setTimeout(r, 2500));
       if (opts.signal?.aborted) throw new DOMException("aborted", "AbortError");
       const j = await api<ChatJob>(`${m(memberId)}/chat/jobs/${job.id}`, { signal: opts.signal });
+      opts.onQueue?.(j.queue_position);
       if (j.status === "done" && j.reply) return j.reply;
       if (j.status === "error") throw new ApiError(500, j.error ?? "AURELIA gặp lỗi khi xử lý câu hỏi.");
       if (Date.now() > deadline) throw new ApiError(504, "AURELIA trả lời quá lâu, vui lòng thử lại.");

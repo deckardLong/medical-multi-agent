@@ -1,20 +1,33 @@
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from product.db.models import FamilyMember
 from product.db.session import get_session
+from product.apps.api.auth.deps import get_current_user
 from product.apps.api.members.deps import readable_member, writable_member
-from product.apps.api import memory
+from product.apps.api import memory, ratelimit
 from . import jobs, service
 from .schemas import ChatJobOut, ChatMessageOut, ChatSessionOut, SendMessageIn
 
 router = APIRouter(prefix="/members/{member_id}/chat", tags=["chat"])
 
+def _check_rate(request: Request, user) -> str:
+    """Còn lượt hỏi trong giờ này không (chưa ghi nhận: chỉ tính câu được nhận xử lý). Trả key để ghi nhận sau."""
+    key = ratelimit.chat_key(request, user)
+    ratelimit.check(ratelimit.CHAT_PER_USER, key, record=False, message=ratelimit.CHAT_LIMIT_MESSAGE)
+    return key
+
+
 @router.post("", response_model=ChatMessageOut)
-async def send(data: SendMessageIn, member: FamilyMember = Depends(writable_member),
-               session: AsyncSession = Depends(get_session)):
+async def send(data: SendMessageIn, request: Request, member: FamilyMember = Depends(writable_member),
+               user=Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    key = _check_rate(request, user)
     try:
-        reply = await service.send_message(session, member.id, data.content, data.document_ids)
+        async with jobs.direct_slot():          # cùng hàng đợi với job nền: không vượt được giới hạn bằng endpoint này
+            ratelimit.CHAT_PER_USER.add(key)
+            reply = await service.send_message(session, member.id, data.content, data.document_ids)
+    except jobs.Overloaded as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e), headers={"Retry-After": "60"})
     except ValueError as e:                     # document_ids không thuộc member
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
     # Trí nhớ chạy nền sau khi trả lời (không làm request này chậm thêm)
@@ -29,16 +42,21 @@ async def history(member: FamilyMember = Depends(readable_member), session: Asyn
 
 # ---------- Chạy nền + hỏi kết quả (dùng khi đi qua proxy cắt request dài, vd Cloudflare Tunnel ~100 giây) ----------
 @router.post("/jobs", response_model=ChatJobOut, status_code=status.HTTP_202_ACCEPTED)
-async def start_job(data: SendMessageIn, member: FamilyMember = Depends(writable_member),
-                    session: AsyncSession = Depends(get_session)):
-    """Trả ngay job_id; câu trả lời lấy ở GET .../chat/jobs/{job_id}."""
+async def start_job(data: SendMessageIn, request: Request, member: FamilyMember = Depends(writable_member),
+                    user=Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    """Trả ngay job_id; câu trả lời lấy ở GET .../chat/jobs/{job_id} (queue_position khi đang xếp hàng)."""
+    key = _check_rate(request, user)
     try:
         await service._load_attachments(session, member.id, data.document_ids)   # sai document_ids → 400 ngay
-        return jobs.start(member.id, data.content, data.document_ids)
+        job = await jobs.start(member.id, data.content, data.document_ids, user_id=user.id)
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
     except jobs.Busy as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
+    except jobs.Overloaded as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e), headers={"Retry-After": "60"})
+    ratelimit.CHAT_PER_USER.add(key)            # chỉ tính câu đã được nhận (bị từ chối vì bận/đầy thì không mất lượt)
+    return job
 
 
 @router.get("/jobs/{job_id}", response_model=ChatJobOut)

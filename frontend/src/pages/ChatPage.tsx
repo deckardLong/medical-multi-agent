@@ -21,6 +21,7 @@ import s from "./chat.module.css";
 
 const MAX_FILE = 10 * 1024 * 1024;
 const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
+const MAX_CHARS = 2000;                  // khớp PRODUCT_CHAT_MAX_CHARS của backend (chat/schemas.py)
 
 interface Pending { file: File; url: string }
 
@@ -50,6 +51,7 @@ export default function ChatPage() {
   const [starting, setStarting] = useState(false);
   const [memTick, setMemTick] = useState(0);        // tăng sau mỗi câu trả lời → khung ghi nhớ tải lại (trích nền)
   const [elapsed, setElapsed] = useState(0);
+  const [queuePos, setQueuePos] = useState<number | null>(null);   // đang xếp hàng sau câu hỏi của người khác
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -134,7 +136,7 @@ export default function ChatPage() {
     setSending(true);
     try {
       const ids = await Promise.all(sentFiles.map((f) => documents.upload(forMember, f.file).then((d) => d.id)));
-      await chat.ask(forMember, content, ids);              // chạy nền + hỏi kết quả (xem endpoints.ts)
+      await chat.ask(forMember, content, ids, { onQueue: setQueuePos });   // chạy nền + hỏi kết quả (xem endpoints.ts)
       if (activeMember.current !== forMember) return;      // đã đổi sang thành viên khác trong lúc chờ
       await Promise.all([history.reload(), sessions.reload()]);   // id thật + câu trả lời đã lưu; tiêu đề/số tin trong danh sách
       setMemTick((x) => x + 1);
@@ -149,6 +151,7 @@ export default function ChatPage() {
       }
     } finally {
       setSending(false);
+      setQueuePos(null);
     }
     sentFiles.forEach((f) => URL.revokeObjectURL(f.url));
   }
@@ -253,8 +256,9 @@ export default function ChatPage() {
             <motion.div className={s.typing} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <span className={s.badgeOk}><AureliaMark size={24} mono /></span>
               <span className={s.dots}><i /><i /><i /></span>
-              AURELIA đang soạn trả lời · {elapsed}s
-              {elapsed > 20 && <span>(chạy trên CPU, đọc ảnh đơn thuốc có thể mất 3–5 phút)</span>}
+              {queuePos ? <>Đang xếp hàng · {queuePos === 1 ? "bạn là người tiếp theo" : `còn ${queuePos - 1} người trước bạn`} · {elapsed}s</>
+                        : <>AURELIA đang soạn trả lời · {elapsed}s</>}
+              {!queuePos && elapsed > 20 && <span>(chạy trên CPU, đọc ảnh đơn thuốc có thể mất 3–5 phút)</span>}
             </motion.div>
           )}
         </div>
@@ -274,10 +278,16 @@ export default function ChatPage() {
                 ))}
               </div>
             )}
-            <textarea ref={inputRef} rows={1} value={text}
+            <textarea ref={inputRef} rows={1} value={text} maxLength={MAX_CHARS}
                       placeholder={viewing ? "Đang xem cuộc trò chuyện cũ — bấm \"Về cuộc hiện tại\" để hỏi tiếp"
                                            : "Nhập câu hỏi... (Enter để gửi, Shift+Enter xuống dòng)"}
                       onChange={(e) => { setText(e.target.value); autosize(); }} onKeyDown={onKey} disabled={sending || !!viewing} />
+            {text.length > MAX_CHARS * 0.8 && (
+              <div className="muted" style={{ fontSize: 11, textAlign: "right", paddingRight: 4,
+                                              color: text.length >= MAX_CHARS ? "var(--c-danger)" : undefined }}>
+                {text.length}/{MAX_CHARS} ký tự
+              </div>
+            )}
           </div>
           <Button variant="primary" icon={SendHorizontal} onClick={send} loading={sending}
                   disabled={(!text.trim() && !files.length) || !!viewing}>Gửi</Button>

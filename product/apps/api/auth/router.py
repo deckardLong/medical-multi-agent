@@ -12,11 +12,16 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Register
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-async def register(data: RegisterIn, session: AsyncSession = Depends(get_session)):
+async def register(data: RegisterIn, request: Request, session: AsyncSession = Depends(get_session)):
+    # Chỉ đếm lần tạo THÀNH CÔNG: người thật nhập sai form / trùng email vài lần không bị chặn, bot tạo hàng loạt thì bị
+    ip = ratelimit.client_ip(request)
+    ratelimit.check(ratelimit.REGISTER_PER_IP, ip, record=False, message=ratelimit.REGISTER_LIMIT_MESSAGE)
     try:
-        return await service.register(session, data)
+        user = await service.register(session, data)
     except ValueError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
+    ratelimit.REGISTER_PER_IP.add(ip)
+    return user
 
 # Login
 @router.post("/login", response_model=TokenOut)

@@ -184,8 +184,11 @@ other unsafe → fixed refusal; fails open on error/timeout; `PRODUCT_SAFETY_MOD
 (`drug_classes.yaml`: brand → ingredient → class + cross-reactivity rules; confirmed allergies × drugs named in the
 question/reply → specific banner on top, else the old generic note; its facts are also fed to the agent and entity_guard).
 Prefer adding a guard here over prompt tweaks; re-run `evaluation.run_agent` / `run_generation` / `run_safety` after
-changing any of them. `/auth/login` and `/auth/social/*` are rate-limited in-process (`apps/api/ratelimit.py`, sliding
-windows per IP and per email; single worker only — multiple workers would need Redis).
+changing any of them. `/auth/login`, `/auth/social/*`, `/auth/register` (successful sign-ups per IP) and chat (questions
+per user per hour) are rate-limited in-process (`apps/api/ratelimit.py`, sliding windows; single worker only — multiple
+workers would need Redis). Chat load limits live in the router/jobs layer, not in `service` (so eval runners calling
+`send_message_traced` directly are unaffected): max length, one unfinished question per user, `PRODUCT_CHAT_CONCURRENCY`
+slots via a FIFO semaphore with `queue_position` exposed to the client, 503 past `PRODUCT_CHAT_QUEUE_MAX`.
 **Memory (`apps/api/memory/`)**: short-term = last `HISTORY_LIMIT` messages verbatim + a rolling JSON-bullet summary of
 older messages in `chat_sessions.summary`; long-term = `member_memories` (per member, BGE-M3 embedding in JSONB, cosine
 in Python). Both are written by `memory.post_turn`, run AFTER the reply (chat jobs / POST /chat), never by the eval

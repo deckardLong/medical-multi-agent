@@ -73,6 +73,7 @@ export interface ChatSessionInfo {
 export interface ChatJob {
   id: string;
   status: "pending" | "done" | "error";
+  queue_position: number | null;  // đang xếp hàng: 1 = được xử lý tiếp theo; null = đang xử lý / đã xong
   reply: ChatMessage | null;
   error: string | null;
 }

@@ -1,4 +1,4 @@
-"""Giới hạn tần suất cho các endpoint đăng nhập (chống dò mật khẩu, spam token mạng xã hội).
+"""Giới hạn tần suất: đăng nhập (chống dò mật khẩu, spam token mạng xã hội), đăng ký (tài khoản rác), chat (tải CPU).
 
 Bộ đếm cửa sổ trượt trong bộ nhớ tiến trình: app chạy 1 worker (Dockerfile, scripts/start-public.ps1) nên đủ dùng;
 chạy nhiều worker/máy thì mỗi tiến trình đếm riêng → cần chuyển sang Redis.
@@ -66,25 +66,38 @@ LOGIN_FAIL_PER_EMAIL_IP = SlidingWindow(limit=5, window_s=15 * 60)
 LOGIN_FAIL_PER_EMAIL = SlidingWindow(limit=20, window_s=60 * 60)
 # /auth/social/*: mỗi lần gọi đều kiểm token với Google/Facebook
 SOCIAL_PER_IP = SlidingWindow(limit=20, window_s=5 * 60)
+# /auth/register: chặn bot tạo hàng loạt tài khoản rác
+REGISTER_PER_IP = SlidingWindow(limit=env.register_per_hour, window_s=60 * 60)
+# Câu hỏi gửi AURELIA (mỗi câu chiếm CPU vài chục giây tới vài phút). Khoá theo user; tài khoản demo dùng chung → user + IP
+CHAT_PER_USER = SlidingWindow(limit=env.chat_per_hour, window_s=60 * 60)
 
 
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def too_many(wait: int) -> HTTPException:
+def too_many(wait: int, message: str = "Bạn đã thử quá nhiều lần.") -> HTTPException:
     minutes = math.ceil(wait / 60)
-    return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                         f"Bạn đã thử quá nhiều lần. Vui lòng thử lại sau {minutes} phút.",
+    return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"{message} Vui lòng thử lại sau {minutes} phút.",
                          headers={"Retry-After": str(wait)})
 
 
-def check(limiter: SlidingWindow, key: str, *, record: bool = True) -> None:
+def check(limiter: SlidingWindow, key: str, *, record: bool = True, message: str | None = None) -> None:
     if not env.rate_limit_enabled:
         return
     wait = limiter.hit(key) if record else limiter.retry_after(key)
     if wait is not None:
-        raise too_many(wait)
+        raise too_many(wait, *([message] if message else []))
+
+
+REGISTER_LIMIT_MESSAGE = "Đã tạo quá nhiều tài khoản từ mạng này."
+
+
+def chat_key(request: Request, user) -> str:
+    return f"{user.id}|{client_ip(request)}" if env.is_demo(user.email) else str(user.id)
+
+
+CHAT_LIMIT_MESSAGE = f"Bạn đã hỏi {env.chat_per_hour} câu trong một giờ qua (giới hạn để máy chủ phục vụ được nhiều người)."
 
 
 def social_limit(request: Request) -> None:
@@ -93,5 +106,5 @@ def social_limit(request: Request) -> None:
 
 
 def reset_all() -> None:
-    for lim in (LOGIN_PER_IP, LOGIN_FAIL_PER_EMAIL_IP, LOGIN_FAIL_PER_EMAIL, SOCIAL_PER_IP):
+    for lim in (LOGIN_PER_IP, LOGIN_FAIL_PER_EMAIL_IP, LOGIN_FAIL_PER_EMAIL, SOCIAL_PER_IP, REGISTER_PER_IP, CHAT_PER_USER):
         lim.clear()

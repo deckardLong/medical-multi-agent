@@ -167,7 +167,10 @@ thuốc không có trong đồ thị không bao giờ được coi là an toàn.
 
 **Giới hạn tần suất** ([`ratelimit.py`](product/apps/api/ratelimit.py)): `/auth/login` tối đa 20 lần / 5 phút mỗi IP;
 sai mật khẩu 5 lần / 15 phút cho một email từ một IP (đăng nhập đúng thì xoá đếm) và 20 lần / giờ cho một email từ mọi
-IP; `/auth/social/*` 20 lần / 5 phút mỗi IP. Vượt giới hạn → 429 kèm `Retry-After`. Bộ đếm nằm trong bộ nhớ tiến trình
+IP; `/auth/social/*` 20 lần / 5 phút mỗi IP; `/auth/register` 5 tài khoản tạo thành công / giờ mỗi IP; chat 20 câu / giờ
+mỗi người (tài khoản demo: mỗi người + IP). Chat còn bị giới hạn tải ([`chat/jobs.py`](product/apps/api/chat/jobs.py)):
+tối đa 2000 ký tự mỗi câu, mỗi người một câu chưa xong, 2 câu được xử lý cùng lúc, các câu sau xếp hàng (giao diện hiện
+vị trí), quá 10 câu đang chờ → 503 "đang bận". Vượt giới hạn → 429 kèm `Retry-After`. Bộ đếm nằm trong bộ nhớ tiến trình
 (app chạy 1 worker); chạy nhiều worker thì cần chuyển sang Redis.
 
 ### Đọc ảnh đơn thuốc
@@ -276,6 +279,8 @@ python -m retrieval.promote --min-points 1
 | `PRODUCT_TAVILY_API_KEY` | Bật tìm kiếm web |
 | `PRODUCT_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | Gửi email nhắc lịch. Để trống host thì tắt chức năng nhắc |
 | `PRODUCT_REMINDER_LEAD_MINUTES` | Nhắc trước bao nhiêu phút (mặc định 60) |
+| `PRODUCT_CHAT_CONCURRENCY` / `_QUEUE_MAX` / `_PER_HOUR` / `_MAX_CHARS` | Giới hạn tải chat: số câu xử lý cùng lúc (2), tối đa đang chờ (10), số câu mỗi người mỗi giờ (20), độ dài câu hỏi (2000) |
+| `PRODUCT_REGISTER_PER_HOUR` | Số tài khoản tạo mới mỗi IP mỗi giờ (5) |
 | `PRODUCT_DEMO_EMAIL` | Email của tài khoản dùng thử chung: không gắn Google/Facebook được, không bị khoá theo email khi bị nhập sai mật khẩu nhiều lần, không gửi email nhắc lịch |
 | `QDRANT_URL` | Địa chỉ Qdrant |
 
