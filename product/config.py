@@ -24,6 +24,8 @@ class ProductEnv(BaseSettings):
     # Tài khoản dùng thử chung (mật khẩu công khai trong README). Với email này: không gắn Google/Facebook được,
     # không bị khoá theo email khi người khác cố tình nhập sai, không gửi email nhắc lịch. Trống = không có.
     demo_email: str = ""
+    # Giờ (HH:MM, theo timezone) dọn tài khoản demo về trạng thái ban đầu mỗi ngày (auth/demo.py). Trống = không dọn.
+    demo_reset_at: str = "03:00"
 
     def is_demo(self, email: str | None) -> bool:
         return bool(self.demo_email) and (email or "").strip().lower() == self.demo_email.strip().lower()

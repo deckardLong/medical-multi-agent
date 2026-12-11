@@ -54,12 +54,27 @@ Write-Host "3/4 API (127.0.0.1:8000 — chỉ tunnel mới truy cập được t
 $api = $null
 try { $api = Invoke-WebRequest http://127.0.0.1:8000/health -UseBasicParsing -TimeoutSec 3 } catch { }
 if (-not $api) {
+    # Log ứng dụng + truy cập: logs\api.log, mỗi nửa đêm tự sang file mới (api.log.YYYY-MM-DD), giữ 14 ngày
+    # (product\log_config.json). stdout/stderr (traceback lúc khởi động, thanh tiến trình nạp model) đi vào
+    # api.out.log / api.err.log — bị ghi đè mỗi lần chạy nên cất bản cũ vào logs\archive\ trước, giữ 14 ngày.
+    $archive = Join-Path $logs "archive"
+    New-Item -ItemType Directory -Force $archive | Out-Null
+    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    foreach ($name in "api.out.log", "api.err.log") {
+        $f = Join-Path $logs $name
+        if ((Test-Path $f) -and (Get-Item $f).Length -gt 0) {
+            Move-Item $f (Join-Path $archive ($name -replace "\.log$", "-$stamp.log")) -Force
+        }
+    }
+    Get-ChildItem $archive -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-14) } | Remove-Item -Force
+
     $env:PYTHONIOENCODING = "utf-8"
     # --proxy-headers: tunnel chạy trên chính máy này (127.0.0.1, được tin mặc định) và gửi IP thật của người dùng
     # trong X-Forwarded-For → giới hạn tần suất đăng nhập (ratelimit.py) đếm theo từng người, không gộp chung
-    Start-Process -FilePath "$root\venv\Scripts\uvicorn.exe" -WindowStyle Minimized `
-        -ArgumentList "product.apps.api.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers" `
-        -RedirectStandardOutput "$logs\api.log" -RedirectStandardError "$logs\api.err.log"
+    Start-Process -FilePath "$root\venv\Scripts\uvicorn.exe" -WindowStyle Minimized -WorkingDirectory $root `
+        -ArgumentList ("product.apps.api.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers " +
+                       "--log-config product\log_config.json") `
+        -RedirectStandardOutput "$logs\api.out.log" -RedirectStandardError "$logs\api.err.log"
     for ($i = 0; $i -lt 120; $i++) {
         Start-Sleep 3
         try { Invoke-WebRequest http://127.0.0.1:8000/health -UseBasicParsing -TimeoutSec 3 | Out-Null; break } catch { }

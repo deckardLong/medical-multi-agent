@@ -194,7 +194,10 @@ slots via a FIFO semaphore with `queue_position` exposed to the client, 503 past
 the password logs out other sessions (tokens without `pv` are accepted until expiry). Reset tokens are stateless JWTs
 signed with a derived secret and carry `fp` = hash of `user.id|password_hash` → single-use. The demo account
 (`PRODUCT_DEMO_EMAIL`) can't change its password or be deleted. `delete_account` deletes rows explicitly in FK order
-and unlinks files only after commit — if you add a member-scoped table, add it there too.
+and unlinks files only after commit — if you add a member-scoped table, add it to `account.py::purge_member_data`
+(shared with `auth/demo.py::reset_demo`, which wipes the shared demo account nightly at `PRODUCT_DEMO_RESET_AT` via the
+APScheduler in `main.py`, keeping its user/family/self-member ids). `scripts/start-public.ps1` runs uvicorn with
+`--log-config product/log_config.json` (daily-rotated `logs/api.log`, 14 days).
 **Memory (`apps/api/memory/`)**: short-term = last `HISTORY_LIMIT` messages verbatim + a rolling JSON-bullet summary of
 older messages in `chat_sessions.summary`; long-term = `member_memories` (per member, BGE-M3 embedding in JSONB, cosine
 in Python). Both are written by `memory.post_turn`, run AFTER the reply (chat jobs / POST /chat), never by the eval

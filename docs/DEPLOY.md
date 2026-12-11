@@ -90,6 +90,21 @@ Tác vụ chạy khi **đã đăng nhập** Windows (Docker Desktop và Tailscal
 điện: bật "Restore on AC power loss" trong BIOS và cho Windows tự đăng nhập (`netplwiz`) — đổi lại ai ngồi vào máy cũng
 vào được, cân nhắc trước khi bật.
 
+Ngoài hai tác vụ trên, chính API còn chạy job nền: nhắc lịch qua email (mỗi 5 phút) và **dọn tài khoản dùng thử** về
+trạng thái ban đầu lúc `PRODUCT_DEMO_RESET_AT` (03:00). Nếu máy ngủ đúng giờ đó, API sẽ dọn bù khi máy thức dậy, miễn là
+trong vòng 6 giờ. Dòng `job nền: ...` trong `logs\api.log` cho biết lần chạy tới của từng job.
+
+### Log
+
+| File | Nội dung | Giữ |
+|---|---|---|
+| `logs\api.log` | Log ứng dụng + mọi request (IP, đường dẫn, mã trả về). Mỗi nửa đêm được chuyển thành `api.log.YYYY-MM-DD` | 14 ngày |
+| `logs\api.err.log`, `api.out.log` | stdout/stderr của lần chạy hiện tại (traceback lúc khởi động, thanh nạp model). Mỗi lần khởi động, bản cũ được chuyển vào `logs\archive\` | 14 ngày |
+| `logs\startup.log`, `logs\backup.log` | Kết quả tác vụ khởi động / sao lưu (ghi nối, vài KB mỗi ngày) | mãi mãi |
+
+Cấu hình log của API nằm ở `product\log_config.json`. Chạy `uvicorn` tay mà không có `--log-config` thì log in ra
+màn hình như bình thường.
+
 ### Sao lưu và khôi phục
 
 `scripts\backup-db.ps1` (chạy tay được bất cứ lúc nào) ghi vào `backups\` (đã gitignore — dữ liệu người dùng thật):

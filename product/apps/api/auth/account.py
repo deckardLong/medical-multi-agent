@@ -15,7 +15,8 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from product.config import ProductEnv
 from product.db.models import (
-    CalendarEvent, ChatMessage, ChatSession, Connection, Document, Family, FamilyMember, MedicalRecord, User,
+    CalendarEvent, ChatMessage, ChatSession, Connection, Document, Family, FamilyMember, MedicalRecord, MemberMemory,
+    User,
 )
 from product.apps.api.calendar.notify import send_email, smtp_enabled
 from .security import hash_password, verify_password
@@ -127,26 +128,10 @@ async def delete_account(session: AsyncSession, user: User, password: str | None
     member_ids = list(await session.scalars(select(FamilyMember.id).where(
         or_(FamilyMember.family_id.in_(owned), FamilyMember.linked_user_id == user.id))))
 
-    from product.apps.api.chat import jobs              # import muộn: chat kéo theo agent/model
-    if any(jobs.has_pending(m) for m in member_ids):
+    if has_pending_chat(member_ids):
         raise Busy("AURELIA đang trả lời một câu hỏi của bạn, vui lòng chờ xong rồi xoá tài khoản.")
 
-    # File trên đĩa: xoá SAU khi commit (DB lỗi thì dữ liệu vẫn nguyên vẹn, không mất ảnh)
-    files = [p for p in await session.scalars(select(Document.storage_path).where(Document.member_id.in_(member_ids)))]
-    files += [p for p in await session.scalars(select(FamilyMember.avatar_path).where(
-        FamilyMember.id.in_(member_ids), FamilyMember.avatar_path.is_not(None)))]
-
-    docs = select(Document.id).where(Document.member_id.in_(member_ids)).scalar_subquery()
-    sessions = select(ChatSession.id).where(ChatSession.member_id.in_(member_ids)).scalar_subquery()
-    # Thứ tự theo khoá ngoại (phần lớn là NO ACTION): hồ sơ → tài liệu → lịch (reminder_logs CASCADE) → tin nhắn
-    # (member_memories.source_message_id SET NULL) → phiên chat → thành viên (member_memories CASCADE) → gia đình
-    await session.execute(update(MedicalRecord).where(MedicalRecord.source_document_id.in_(docs))
-                          .values(source_document_id=None))          # hồ sơ (của người khác) trỏ vào ảnh sắp xoá
-    await session.execute(delete(MedicalRecord).where(MedicalRecord.member_id.in_(member_ids)))
-    await session.execute(delete(Document).where(Document.member_id.in_(member_ids)))
-    await session.execute(delete(CalendarEvent).where(CalendarEvent.member_id.in_(member_ids)))
-    await session.execute(delete(ChatMessage).where(ChatMessage.session_id.in_(sessions)))
-    await session.execute(delete(ChatSession).where(ChatSession.member_id.in_(member_ids)))
+    files = await purge_member_data(session, member_ids)
     await session.execute(delete(FamilyMember).where(FamilyMember.id.in_(member_ids)))
     await session.execute(delete(Family).where(Family.owner_user_id == user.id))
     await session.execute(delete(Connection).where(
@@ -154,9 +139,45 @@ async def delete_account(session: AsyncSession, user: User, password: str | None
     await session.execute(delete(User).where(User.id == user.id))   # oauth_accounts CASCADE
     await session.commit()
 
+    unlink_files(files)
+    log.info("đã xoá tài khoản %s (%d thành viên, %d file)", user.id, len(member_ids), len(files))
+
+
+# ---------------- Dùng chung: xoá tài khoản và dọn tài khoản demo (auth/demo.py) ----------------
+def has_pending_chat(member_ids: list[UUID]) -> bool:
+    from product.apps.api.chat import jobs              # import muộn: chat kéo theo agent/model
+    return any(jobs.has_pending(m) for m in member_ids)
+
+
+async def purge_member_data(session: AsyncSession, member_ids: list[UUID]) -> list[str]:
+    """Xoá mọi dữ liệu GẮN VỚI các thành viên (hồ sơ, ảnh tài liệu, lịch, chat, ghi nhớ) nhưng chưa xoá chính các
+    thành viên. Chưa commit. Trả về các file trên đĩa cần xoá — gọi unlink_files SAU khi commit (DB lỗi thì dữ liệu
+    vẫn nguyên vẹn, không mất ảnh). Thêm bảng mới gắn với thành viên thì thêm vào đây."""
+    if not member_ids:
+        return []
+    files = [p for p in await session.scalars(select(Document.storage_path).where(Document.member_id.in_(member_ids)))]
+    files += [p for p in await session.scalars(select(FamilyMember.avatar_path).where(
+        FamilyMember.id.in_(member_ids), FamilyMember.avatar_path.is_not(None)))]
+
+    docs = select(Document.id).where(Document.member_id.in_(member_ids)).scalar_subquery()
+    sessions = select(ChatSession.id).where(ChatSession.member_id.in_(member_ids)).scalar_subquery()
+    # Thứ tự theo khoá ngoại (phần lớn là NO ACTION): hồ sơ → tài liệu → lịch (reminder_logs CASCADE) → ghi nhớ →
+    # tin nhắn → phiên chat. Thành viên bị xoá sau đó thì member_memories cũng CASCADE, nhưng thành viên được giữ
+    # lại (dọn demo) thì phải xoá ghi nhớ ở đây.
+    await session.execute(update(MedicalRecord).where(MedicalRecord.source_document_id.in_(docs))
+                          .values(source_document_id=None))          # hồ sơ (của người khác) trỏ vào ảnh sắp xoá
+    await session.execute(delete(MedicalRecord).where(MedicalRecord.member_id.in_(member_ids)))
+    await session.execute(delete(Document).where(Document.member_id.in_(member_ids)))
+    await session.execute(delete(CalendarEvent).where(CalendarEvent.member_id.in_(member_ids)))
+    await session.execute(delete(MemberMemory).where(MemberMemory.member_id.in_(member_ids)))
+    await session.execute(delete(ChatMessage).where(ChatMessage.session_id.in_(sessions)))
+    await session.execute(delete(ChatSession).where(ChatSession.member_id.in_(member_ids)))
+    return files
+
+
+def unlink_files(files: list[str]) -> None:
     for p in files:
         try:
             Path(p).unlink(missing_ok=True)
         except OSError:
             log.warning("không xoá được file %s", p)
-    log.info("đã xoá tài khoản %s (%d thành viên, %d file)", user.id, len(member_ids), len(files))

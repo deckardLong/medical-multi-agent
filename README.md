@@ -33,7 +33,8 @@
 | `demo@medical-multi-agent.vercel.app` | `AureliaDemo@2026` |
 
 Đây là tài khoản **dùng chung**: những gì bạn nhập (hồ sơ, lịch, ảnh, lịch sử chat) người thử khác cũng thấy, nên đừng
-nhập thông tin thật. Tài khoản này không liên kết được Google/Facebook và không gửi email nhắc lịch. Muốn dữ liệu riêng
+nhập thông tin thật. **Mỗi ngày lúc 3 giờ sáng (giờ Việt Nam), mọi dữ liệu của tài khoản này được xoá** để quay về trạng thái
+ban đầu. Tài khoản này không liên kết được Google/Facebook và không gửi email nhắc lịch. Muốn dữ liệu riêng
 thì đăng ký tài khoản mới hoặc đăng nhập bằng Google/Facebook.
 
 **AURELIA** là trợ lý sức khoẻ gia đình. AURELIA trả lời câu hỏi y khoa bằng cách tra cứu kho tài liệu y tế đa ngôn ngữ
@@ -283,6 +284,7 @@ python -m retrieval.promote --min-points 1
 | `PRODUCT_CHAT_CONCURRENCY` / `_QUEUE_MAX` / `_PER_HOUR` / `_MAX_CHARS` | Giới hạn tải chat: số câu xử lý cùng lúc (2), tối đa đang chờ (10), số câu mỗi người mỗi giờ (20), độ dài câu hỏi (2000) |
 | `PRODUCT_REGISTER_PER_HOUR` | Số tài khoản tạo mới mỗi IP mỗi giờ (5) |
 | `PRODUCT_DEMO_EMAIL` | Email của tài khoản dùng thử chung: không gắn Google/Facebook được, không bị khoá theo email khi bị nhập sai mật khẩu nhiều lần, không gửi email nhắc lịch |
+| `PRODUCT_DEMO_RESET_AT` | Giờ dọn tài khoản dùng thử về trạng thái ban đầu mỗi ngày (mặc định `03:00`; để trống thì không dọn). Dọn tay: `python -m product.apps.api.auth.demo` |
 | `QDRANT_URL` | Địa chỉ Qdrant |
 
 Danh sách đầy đủ có trong [`.env.example`](.env.example).

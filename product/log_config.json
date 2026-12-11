@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "default": {"format": "%(asctime)s %(levelname)-7s %(name)s: %(message)s", "datefmt": "%Y-%m-%d %H:%M:%S"}
+  },
+  "handlers": {
+    "file": {
+      "class": "logging.handlers.TimedRotatingFileHandler",
+      "filename": "logs/api.log",
+      "when": "midnight",
+      "backupCount": 14,
+      "encoding": "utf-8",
+      "delay": true,
+      "formatter": "default"
+    }
+  },
+  "loggers": {
+    "uvicorn": {"level": "INFO"},
+    "uvicorn.error": {"level": "INFO"},
+    "uvicorn.access": {"level": "INFO"},
+    "httpx": {"level": "WARNING"},
+    "httpcore": {"level": "WARNING"},
+    "httpx2": {"level": "WARNING"},
+    "openai": {"level": "WARNING"},
+    "apscheduler": {"level": "WARNING"}
+  },
+  "root": {"level": "INFO", "handlers": ["file"]}
+}

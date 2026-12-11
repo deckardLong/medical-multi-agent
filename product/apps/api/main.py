@@ -15,6 +15,7 @@ from product.config import ProductEnv
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from .calendar.reminders import scan_and_send
 from .auth.social.router import router as social_router
+from .auth import demo
 from .memory.router import router as memory_router
 from .chat import safety_guard
 import asyncio
@@ -30,9 +31,17 @@ async def lifespan(_: FastAPI):
         # max_instances=1 + coalesce: lượt quét chậm (SMTP treo) không bị chồng lượt mới lên
         scheduler.add_job(scan_and_send, "interval", minutes=env.reminder_scan_interval_minutes, id="reminders",
                           max_instances=1, coalesce=True, replace_existing=True)
-        scheduler.start()
     else:
         log.warning("Chưa cấu hình PRODUCT_SMTP_HOST — tắt job nhắc lịch qua email.")
+    if env.demo_email and env.demo_reset_at:
+        hour, minute = (int(x) for x in env.demo_reset_at.split(":"))
+        # misfire_grace_time: máy ngủ đúng giờ dọn thì dọn bù khi thức dậy (trong 6 giờ), không bỏ cả đêm
+        scheduler.add_job(demo.nightly_reset, "cron", hour=hour, minute=minute, id="demo_reset",
+                          max_instances=1, coalesce=True, misfire_grace_time=6 * 3600, replace_existing=True)
+    if scheduler.get_jobs():
+        scheduler.start()
+        log.info("job nền: %s", ", ".join(f"{j.id} (lần tới {j.next_run_time:%Y-%m-%d %H:%M})"
+                                          for j in scheduler.get_jobs()))
     # Nạp model phân loại an toàn ở nền (không chặn khởi động; /health trả lời ngay)
     warm = asyncio.create_task(safety_guard.warm_up())
     yield
