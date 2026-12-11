@@ -56,7 +56,8 @@ PaddleOCR giữ GIL của Python.)
 ### Những lần sau
 
 Chạy lại `scripts\start-public.ps1` — URL giữ nguyên, không phải đụng tới Vercel. Tắt: `scripts\stop-public.ps1`
-(tắt API và gỡ Funnel, URL `.ts.net` ngừng nhận truy cập).
+(tắt API và gỡ Funnel, URL `.ts.net` ngừng nhận truy cập). Đã cài `install-tasks.ps1` (bên dưới) thì script tự chạy
+mỗi lần đăng nhập Windows.
 
 Kiểm tra IP thật: giới hạn tần suất đăng nhập (`ratelimit.py`) đếm theo IP. Sau khi có người đăng nhập qua URL
 `.ts.net`, xem `logs\api.log`: dòng `POST /auth/login` phải hiện IP của người dùng, không phải `127.0.0.1`. Nếu chỉ
@@ -70,6 +71,49 @@ powershell -ExecutionPolicy Bypass -File scripts\start-public.ps1 -Tunnel cloudf
 ```
 Giữ cửa sổ mở (Ctrl+C để tắt). URL **mới mỗi lần chạy** → Vercel → Settings → Environment Variables → sửa
 `VITE_API_BASE` → Deployments → **Redeploy** (khoảng 1 phút).
+
+### Tự khởi động và sao lưu hằng ngày
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-tasks.ps1              # cài (không cần admin)
+powershell -ExecutionPolicy Bypass -File scripts\install-tasks.ps1 -Uninstall   # gỡ
+```
+
+Đăng ký 2 tác vụ trong Task Scheduler (`taskschd.msc` → Task Scheduler Library):
+
+| Tác vụ | Khi nào | Làm gì | Log |
+|---|---|---|---|
+| `AURELIA - Start` | 1 phút sau khi đăng nhập Windows | `start-public.ps1`: Docker, Ollama, API, Tailscale Funnel | `logs\startup.log` |
+| `AURELIA - Backup` | 21:00 mỗi ngày; máy tắt lúc đó thì chạy bù khi bật lại | `backup-db.ps1` | `logs\backup.log` |
+
+Tác vụ chạy khi **đã đăng nhập** Windows (Docker Desktop và Tailscale cần phiên đăng nhập). Muốn máy tự lên sau khi mất
+điện: bật "Restore on AC power loss" trong BIOS và cho Windows tự đăng nhập (`netplwiz`) — đổi lại ai ngồi vào máy cũng
+vào được, cân nhắc trước khi bật.
+
+### Sao lưu và khôi phục
+
+`scripts\backup-db.ps1` (chạy tay được bất cứ lúc nào) ghi vào `backups\` (đã gitignore — dữ liệu người dùng thật):
+- `product-<ngày-giờ>.dump`: toàn bộ database Postgres (`pg_dump -Fc`), được kiểm tra đọc lại được trước khi giữ;
+- `storage-<ngày-giờ>.zip`: ảnh/tài liệu người dùng tải lên (`storage\`);
+- giữ 14 ngày (`-Keep 30` để giữ lâu hơn), luôn còn ít nhất 3 bản mới nhất.
+
+Không sao lưu Qdrant: dựng lại được từ corpus và quá lớn. Bản sao lưu nằm **cùng ổ đĩa** với dữ liệu — chống xoá nhầm /
+hỏng database, không chống hỏng ổ: thỉnh thoảng chép `backups\` sang ổ khác hoặc Google Drive.
+
+Khôi phục (ghi đè database hiện tại — dừng API trước):
+
+```powershell
+scripts\stop-public.ps1
+$c = "medical-multi-agent-postgres-1"
+docker cp backups\product-20261211-2100.dump "${c}:/tmp/restore.dump"
+docker exec $c psql -U user -d postgres -c "DROP DATABASE product WITH (FORCE)" -c "CREATE DATABASE product"
+docker exec $c pg_restore -U user -d product --no-owner /tmp/restore.dump
+Expand-Archive backups\storage-20261211-2100.zip -DestinationPath storage -Force   # nếu cần cả ảnh
+scripts\start-public.ps1
+```
+
+Thử khôi phục mà không đụng database thật: tạo database khác (`CREATE DATABASE restore_test`), `pg_restore -d restore_test`,
+so số dòng, rồi `DROP DATABASE restore_test`.
 
 ---
 

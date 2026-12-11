@@ -242,3 +242,6 @@ evaluation/*.log
 
 # log của scripts/start-public.ps1 (URL tunnel, log API)
 logs/
+
+# Bản sao lưu database (dữ liệu người dùng thật) — scripts\backup-db.ps1
+backups/
