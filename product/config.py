@@ -9,6 +9,9 @@ class ProductEnv(BaseSettings):
     cors_origins: str = ""
     jwt_secret: str = "change-me"
     jwt_expire_minutes: int = 60 * 24
+    # Địa chỉ web (frontend) để tạo link trong email "Quên mật khẩu". Trống = origin đầu tiên của cors_origins.
+    web_url: str = ""
+    password_reset_minutes: int = 30
     # Giới hạn tần suất /auth/login và /auth/social/* (apps/api/ratelimit.py). Chỉ tắt khi chạy test tải.
     rate_limit_enabled: bool = True
     # Chat (apps/api/chat/jobs.py): model chạy trên CPU nên giới hạn tải để một người không chiếm hết máy.
@@ -67,6 +70,11 @@ class ProductEnv(BaseSettings):
             if v.startswith(prefix):
                 return "postgresql+asyncpg://" + v[len(prefix):]
         return v
+
+    @property
+    def public_web_url(self) -> str:
+        first = next((o.strip() for o in self.cors_origins.split(",") if o.strip()), "")
+        return (self.web_url or first or "http://localhost:5173").rstrip("/")
 
     @property
     def sync_database_url(self) -> str:

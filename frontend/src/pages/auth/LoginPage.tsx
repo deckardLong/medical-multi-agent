@@ -39,10 +39,13 @@ export default function LoginPage() {
                value={email} onChange={(e) => setEmail(e.target.value)} required />
         <Input label="Mật khẩu" type="password" icon={Lock} placeholder="Nhập mật khẩu" autoComplete="current-password"
                value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <label className={s.check}>
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          Ghi nhớ đăng nhập trên thiết bị này
-        </label>
+        <div className={s.formRow}>
+          <label className={s.check}>
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            Ghi nhớ đăng nhập trên thiết bị này
+          </label>
+          <Link to="/forgot-password" className={s.forgot}>Quên mật khẩu?</Link>
+        </div>
         <Button type="submit" variant="primary" icon={LogIn} loading={busy} block disabled={!email || !password}>
           Đăng nhập
         </Button>

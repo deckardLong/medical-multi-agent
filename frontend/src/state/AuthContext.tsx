@@ -10,6 +10,8 @@ interface AuthCtx {
   /** Đăng nhập bằng token của Google/Facebook (backend xác minh rồi cấp JWT của AURELIA). */
   loginSocial: (provider: "google" | "facebook", token: string, remember: boolean) => Promise<void>;
   register: (data: RegisterIn) => Promise<void>;
+  /** Dùng token mới do backend cấp (sau đổi / đặt lại mật khẩu: token cũ đã hết hiệu lực). */
+  acceptToken: (token: string, remember?: boolean) => Promise<void>;
   logout: () => void;
 }
 
@@ -50,8 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await login(data.email, data.password, false);
   }, [login]);
 
-  const value = useMemo(() => ({ user, ready, login, loginSocial, register, logout }),
-    [user, ready, login, loginSocial, register, logout]);
+  const acceptToken = useCallback(async (token: string, remember?: boolean) => {
+    // Giữ nguyên lựa chọn "ghi nhớ đăng nhập" của phiên hiện tại nếu không nói khác
+    tokenStore.set(token, remember ?? tokenStore.remembered());
+    setUser(await auth.me());
+  }, []);
+
+  const value = useMemo(() => ({ user, ready, login, loginSocial, register, acceptToken, logout }),
+    [user, ready, login, loginSocial, register, acceptToken, logout]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

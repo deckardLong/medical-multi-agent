@@ -15,6 +15,15 @@ export const auth = {
   link: (provider: "google" | "facebook", token: string) =>
     api<void>(`/auth/social/${provider}/link`, { body: { token } }),
   linkedAccounts: () => api<{ provider: "google" | "facebook"; email: string | null }[]>("/auth/social/accounts"),
+  /** Đổi mật khẩu (hoặc đặt lần đầu nếu tài khoản chỉ dùng Google/Facebook). Trả token mới: token cũ hết hiệu lực. */
+  changePassword: (currentPassword: string | null, newPassword: string) =>
+    api<{ access_token: string }>("/auth/password",
+      { body: { current_password: currentPassword, new_password: newPassword } }),
+  forgotPassword: (email: string) => api<{ detail: string }>("/auth/password/forgot", { body: { email } }),
+  resetPassword: (token: string, newPassword: string) =>
+    api<{ access_token: string }>("/auth/password/reset", { body: { token, new_password: newPassword } }),
+  deleteAccount: (password: string | null, confirmEmail: string | null) =>
+    api<void>("/auth/delete-account", { body: { password, confirm_email: confirmEmail } }),
 };
 
 export const family = {

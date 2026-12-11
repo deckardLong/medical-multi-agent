@@ -50,7 +50,27 @@ class UserOut(BaseModel):
     date_of_birth: date | None = None
     gender: Gender | None = None
     phone: str | None = None
+    has_password: bool = True
 
     model_config = {
         "from_attributes": True
     }
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str | None = None      # bắt buộc nếu tài khoản đã có mật khẩu
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(max_length=2000)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class DeleteAccountIn(BaseModel):
+    password: str | None = None              # tài khoản có mật khẩu: nhập lại mật khẩu
+    confirm_email: str | None = None         # tài khoản chỉ đăng nhập Google/Facebook: gõ lại email

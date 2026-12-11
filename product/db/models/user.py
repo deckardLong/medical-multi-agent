@@ -24,3 +24,8 @@ class User(Base, TimestampMixin):
     date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
     gender: Mapped[Gender | None] = mapped_column(SAEnum(Gender, name="gender"), nullable=True)
     phone: Mapped[str | None] = mapped_column(nullable=True)
+
+    @property
+    def has_password(self) -> bool:
+        """False: tài khoản chỉ đăng nhập bằng Google/Facebook (giao diện hiện "Đặt mật khẩu" thay vì "Đổi mật khẩu")."""
+        return bool(self.password_hash)

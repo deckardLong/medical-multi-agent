@@ -24,6 +24,14 @@ export const tokenStore = {
       (remember ? sessionStorage : localStorage).removeItem(TOKEN_KEY);
     } catch { /* bộ nhớ trình duyệt bị chặn: chỉ giữ trong phiên hiện tại qua state */ }
   },
+  /** Token hiện tại đang ở localStorage ("ghi nhớ đăng nhập")? */
+  remembered(): boolean {
+    try {
+      return !!localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return false;
+    }
+  },
   clear() {
     try {
       localStorage.removeItem(TOKEN_KEY);
@@ -81,7 +89,9 @@ export async function api<T>(path: string, opts: { method?: string; body?: Body;
                                                : "Không kết nối được máy chủ. Máy chủ có thể đang khởi động, vui lòng thử lại sau ít phút.");
   }
 
-  if (res.status === 401 && token) onUnauthorized();
+  // Chỉ đăng xuất khi token BỊ TỪ CHỐI vẫn là token hiện tại: sau đổi mật khẩu, request đang bay với token cũ trả 401
+  // — không được xoá token mới vừa lưu
+  if (res.status === 401 && token && tokenStore.get() === token) onUnauthorized();
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, messageFrom(res.status, data));

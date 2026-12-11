@@ -10,7 +10,7 @@ import s from "./legal.module.css";
  * Email liên hệ lấy từ VITE_CONTACT_EMAIL (không ghi cứng email cá nhân vào mã nguồn).
  */
 export const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() || "";
-const UPDATED = "29/11/2026";
+const UPDATED = "11/12/2026";
 
 function Contact() {
   return CONTACT_EMAIL
@@ -77,10 +77,11 @@ export function PrivacyPage() {
       <ul>
         <li>Cơ sở dữ liệu, ảnh tải lên và các mô hình AI (trả lời câu hỏi, đọc ảnh) chạy trên <b>máy chủ do người vận hành
           tự quản lý</b>. Câu hỏi và ảnh đơn thuốc <b>không</b> được gửi cho các nhà cung cấp AI bên ngoài.</li>
-        <li><b>Vercel</b> phục vụ giao diện web; <b>Cloudflare</b> chuyển tiếp kết nối (mã hoá HTTPS) giữa trình duyệt và máy chủ.</li>
+        <li><b>Vercel</b> phục vụ giao diện web; <b>Tailscale</b> chuyển tiếp kết nối (mã hoá HTTPS) giữa trình duyệt và máy chủ.</li>
         <li><b>Tavily</b> (tìm kiếm web): khi kho tài liệu y khoa không có câu trả lời, nội dung truy vấn tìm kiếm được gửi tới
           Tavily để tìm trên các trang y tế uy tín. Truy vấn không kèm tên, email hay hồ sơ của bạn.</li>
-        <li><b>Gmail (SMTP)</b>: email nhắc lịch được gửi qua máy chủ email của Google, gồm tiêu đề và thời gian lịch hẹn.</li>
+        <li><b>Gmail (SMTP)</b>: email nhắc lịch (gồm tiêu đề và thời gian lịch hẹn) và email đặt lại mật khẩu được gửi qua
+          máy chủ email của Google.</li>
         <li><b>Google / Facebook</b>: chỉ khi bạn chọn đăng nhập bằng tài khoản của họ, để xác minh danh tính.</li>
       </ul>
 
@@ -93,7 +94,8 @@ export function PrivacyPage() {
 
       <h2>5. Lưu trữ và xoá</h2>
       <p>
-        Dữ liệu được giữ cho tới khi bạn yêu cầu xoá. Cách xoá xem tại trang <Link to="/data-deletion">Hướng dẫn xoá dữ
+        Dữ liệu được giữ cho tới khi bạn xoá tài khoản (ngay trong ứng dụng) hoặc yêu cầu xoá. Bản sao lưu hằng ngày của cơ
+        sở dữ liệu được giữ tối đa 14 ngày rồi tự xoá. Cách xoá xem tại trang <Link to="/data-deletion">Hướng dẫn xoá dữ
         liệu</Link>.
       </p>
 
@@ -157,20 +159,31 @@ export function TermsPage() {
 export function DataDeletionPage() {
   return (
     <Shell title="Hướng dẫn xoá dữ liệu">
-      <p>Bạn có thể yêu cầu xoá toàn bộ dữ liệu của mình bất cứ lúc nào, kể cả khi bạn đăng nhập bằng Facebook hoặc Google.</p>
+      <p>Bạn có thể xoá toàn bộ dữ liệu của mình bất cứ lúc nào, kể cả khi bạn đăng nhập bằng Facebook hoặc Google.</p>
 
-      <h2>Yêu cầu xoá tài khoản và dữ liệu</h2>
+      <h2>Tự xoá tài khoản ngay trong ứng dụng</h2>
       <ol>
-        <li>Gửi email tới <Contact /> với tiêu đề <b>&quot;Yêu cầu xoá dữ liệu AURELIA&quot;</b>.</li>
-        <li>Gửi <b>từ chính địa chỉ email của tài khoản</b> (email bạn dùng để đăng ký, hoặc email của tài khoản
-          Google/Facebook bạn dùng để đăng nhập), để xác nhận bạn là chủ tài khoản.</li>
-        <li>Trong vòng <b>30 ngày</b>, toàn bộ dữ liệu sau sẽ bị xoá vĩnh viễn và bạn nhận email xác nhận:
+        <li>Đăng nhập AURELIA, bấm vào tên tài khoản ở góc trên bên phải.</li>
+        <li>Chọn <b>Xoá tài khoản</b>, nhập mật khẩu để xác nhận (tài khoản chỉ dùng Google/Facebook: gõ lại email).</li>
+        <li>Dữ liệu bị xoá <b>ngay lập tức và vĩnh viễn</b>:
           <ul>
             <li>tài khoản và liên kết Google/Facebook;</li>
             <li>gia đình, các thành viên do bạn quản lý và ảnh đại diện;</li>
             <li>hồ sơ sức khoẻ, lịch, lịch sử trò chuyện, ghi nhớ của AURELIA, ảnh đơn thuốc đã tải lên.</li>
           </ul>
         </li>
+      </ol>
+      <p>
+        Bản sao lưu hằng ngày của cơ sở dữ liệu (để phòng sự cố) có thể còn chứa dữ liệu của bạn tối đa 14 ngày sau khi xoá,
+        rồi tự bị xoá; bản sao lưu không được dùng vào việc gì khác ngoài khôi phục khi hệ thống gặp sự cố.
+      </p>
+
+      <h2>Không đăng nhập được? Gửi yêu cầu xoá qua email</h2>
+      <ol>
+        <li>Gửi email tới <Contact /> với tiêu đề <b>&quot;Yêu cầu xoá dữ liệu AURELIA&quot;</b>.</li>
+        <li>Gửi <b>từ chính địa chỉ email của tài khoản</b> (email bạn dùng để đăng ký, hoặc email của tài khoản
+          Google/Facebook bạn dùng để đăng nhập), để xác nhận bạn là chủ tài khoản.</li>
+        <li>Trong vòng <b>30 ngày</b>, toàn bộ dữ liệu nêu trên sẽ bị xoá vĩnh viễn và bạn nhận email xác nhận.</li>
       </ol>
       <p>
         Nếu bạn là thành viên được liên kết vào gia đình của người khác, dữ liệu trong hồ sơ của chính bạn sẽ bị xoá; gia
@@ -187,7 +200,7 @@ export function DataDeletionPage() {
       <p>
         Bạn cũng có thể gỡ AURELIA khỏi tài khoản Facebook: <b>Cài đặt &amp; quyền riêng tư → Cài đặt → Ứng dụng và trang web</b>,
         chọn AURELIA rồi bấm <b>Gỡ</b>. Việc này chỉ ngừng chia sẻ thông tin Facebook với AURELIA; để xoá dữ liệu đã lưu, hãy
-        gửi yêu cầu như trên.
+        xoá tài khoản trong ứng dụng hoặc gửi yêu cầu như trên.
       </p>
 
       <h2>Gỡ quyền truy cập Google</h2>

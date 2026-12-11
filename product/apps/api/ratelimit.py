@@ -92,6 +92,13 @@ def check(limiter: SlidingWindow, key: str, *, record: bool = True, message: str
 
 REGISTER_LIMIT_MESSAGE = "Đã tạo quá nhiều tài khoản từ mạng này."
 
+# Quên mật khẩu: mỗi lần gửi một email → chặn dùng hệ thống để spam hộp thư người khác / làm Gmail khoá tài khoản gửi
+FORGOT_PER_IP = SlidingWindow(limit=5, window_s=60 * 60)
+FORGOT_PER_EMAIL = SlidingWindow(limit=3, window_s=60 * 60)
+RESET_PER_IP = SlidingWindow(limit=10, window_s=60 * 60)
+# Nhập sai mật khẩu hiện tại khi đổi mật khẩu / xoá tài khoản (người cầm token bị lộ dò mật khẩu)
+ACCOUNT_FAIL_PER_USER = SlidingWindow(limit=5, window_s=15 * 60)
+
 
 def chat_key(request: Request, user) -> str:
     return f"{user.id}|{client_ip(request)}" if env.is_demo(user.email) else str(user.id)
@@ -106,5 +113,6 @@ def social_limit(request: Request) -> None:
 
 
 def reset_all() -> None:
-    for lim in (LOGIN_PER_IP, LOGIN_FAIL_PER_EMAIL_IP, LOGIN_FAIL_PER_EMAIL, SOCIAL_PER_IP, REGISTER_PER_IP, CHAT_PER_USER):
+    for lim in (LOGIN_PER_IP, LOGIN_FAIL_PER_EMAIL_IP, LOGIN_FAIL_PER_EMAIL, SOCIAL_PER_IP, REGISTER_PER_IP, CHAT_PER_USER,
+                FORGOT_PER_IP, FORGOT_PER_EMAIL, RESET_PER_IP, ACCOUNT_FAIL_PER_USER):
         lim.clear()

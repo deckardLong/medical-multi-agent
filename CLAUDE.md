@@ -189,6 +189,12 @@ per user per hour) are rate-limited in-process (`apps/api/ratelimit.py`, sliding
 workers would need Redis). Chat load limits live in the router/jobs layer, not in `service` (so eval runners calling
 `send_message_traced` directly are unaffected): max length, one unfinished question per user, `PRODUCT_CHAT_CONCURRENCY`
 slots via a FIFO semaphore with `queue_position` exposed to the client, 503 past `PRODUCT_CHAT_QUEUE_MAX`.
+**Account (`auth/account.py`)**: change/forgot/reset password and delete account. Access tokens carry `pv` =
+`security.password_version(password_hash)`; `deps.py` rejects a token whose `pv` no longer matches, so changing/resetting
+the password logs out other sessions (tokens without `pv` are accepted until expiry). Reset tokens are stateless JWTs
+signed with a derived secret and carry `fp` = hash of `user.id|password_hash` → single-use. The demo account
+(`PRODUCT_DEMO_EMAIL`) can't change its password or be deleted. `delete_account` deletes rows explicitly in FK order
+and unlinks files only after commit — if you add a member-scoped table, add it there too.
 **Memory (`apps/api/memory/`)**: short-term = last `HISTORY_LIMIT` messages verbatim + a rolling JSON-bullet summary of
 older messages in `chat_sessions.summary`; long-term = `member_memories` (per member, BGE-M3 embedding in JSONB, cosine
 in Python). Both are written by `memory.post_turn`, run AFTER the reply (chat jobs / POST /chat), never by the eval

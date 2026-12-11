@@ -38,6 +38,19 @@ def _send_sync(msg: EmailMessage) -> None:
             server.login(env.smtp_user, env.smtp_password.get_secret_value())
         server.send_message(msg)
 
+def smtp_enabled() -> bool:
+    return bool(env.smtp_host)
+
+
+async def send_email(to: str, subject: str, body: str) -> None:
+    msg = EmailMessage()
+    msg["From"] = env.smtp_from
+    msg["To"] = to
+    msg["Subject"] = subject
+    msg.set_content(body)
+    await asyncio.to_thread(_send_sync, msg)
+
+
 async def send_reminder_email(to: str, member_name: str, title: str, when: datetime) -> None:
     msg = EmailMessage()
     msg["From"] = env.smtp_from

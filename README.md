@@ -277,7 +277,8 @@ python -m retrieval.promote --min-points 1
 | `PRODUCT_LLM_MODEL` / `PRODUCT_VLM_MODEL` | Model chat / model đọc ảnh trên Ollama |
 | `PRODUCT_VLM_TRANSCRIBE_MODEL` | Model đọc ảnh thứ hai, khác họ với model trên để hai lần đọc không sai giống nhau |
 | `PRODUCT_TAVILY_API_KEY` | Bật tìm kiếm web |
-| `PRODUCT_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | Gửi email nhắc lịch. Để trống host thì tắt chức năng nhắc |
+| `PRODUCT_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | Gửi email nhắc lịch và link đặt lại mật khẩu. Để trống host thì tắt cả hai |
+| `PRODUCT_WEB_URL` / `PRODUCT_PASSWORD_RESET_MINUTES` | Địa chỉ web trong link đặt lại mật khẩu (trống = origin đầu tiên của `PRODUCT_CORS_ORIGINS`) / thời hạn link (30 phút) |
 | `PRODUCT_REMINDER_LEAD_MINUTES` | Nhắc trước bao nhiêu phút (mặc định 60) |
 | `PRODUCT_CHAT_CONCURRENCY` / `_QUEUE_MAX` / `_PER_HOUR` / `_MAX_CHARS` | Giới hạn tải chat: số câu xử lý cùng lúc (2), tối đa đang chờ (10), số câu mỗi người mỗi giờ (20), độ dài câu hỏi (2000) |
 | `PRODUCT_REGISTER_PER_HOUR` | Số tài khoản tạo mới mỗi IP mỗi giờ (5) |

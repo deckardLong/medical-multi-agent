@@ -16,6 +16,7 @@ export interface User {
   date_of_birth: string | null;
   gender: Gender | null;
   phone: string | null;
+  has_password: boolean;          // false: tài khoản chỉ đăng nhập bằng Google/Facebook
 }
 
 export interface RegisterIn {

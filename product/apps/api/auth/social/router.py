@@ -35,7 +35,7 @@ async def social_login(provider: OAuthProvider, data: SocialTokenIn, session: As
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
     except service.EmailConflict as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
-    return TokenOut(access_token=create_access_token(str(user.id)))
+    return TokenOut(access_token=create_access_token(str(user.id), user.password_hash))
 
 
 @router.post("/{provider}/link", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(social_limit)])

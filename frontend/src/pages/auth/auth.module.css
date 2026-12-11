@@ -102,6 +102,37 @@
   border: 1px solid color-mix(in srgb, var(--c-danger) 30%, transparent);
 }
 
+/* Thông báo thành công (vd đã gửi link đặt lại mật khẩu) — cùng khuôn với .formError */
+.notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--c-text);
+  background: color-mix(in srgb, var(--c-success) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-success) 30%, transparent);
+}
+.notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--c-success);
+}
+
+/* Link "Quên mật khẩu?" cạnh ô "Ghi nhớ đăng nhập" */
+.formRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.forgot {
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .switch {
   margin-top: 26px;
   text-align: center;

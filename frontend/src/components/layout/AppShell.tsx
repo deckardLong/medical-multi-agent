@@ -1,8 +1,10 @@
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  CalendarDays, Check, ChevronDown, ClipboardList, LayoutDashboard, LogOut, Moon, Sparkles, Sun, Users,
+  CalendarDays, Check, ChevronDown, ClipboardList, KeyRound, LayoutDashboard, LogOut, Moon, Sparkles, Sun, Trash2,
+  Users,
 } from "lucide-react";
+import { ChangePasswordModal, DeleteAccountModal } from "../AccountModals";
 import { AureliaMark } from "../AureliaMark";
 import { Link, NavLink, Navigate, useLocation, useOutlet } from "react-router-dom";
 import { Avatar, Skeleton } from "../ui";
@@ -55,17 +57,20 @@ function MemberSwitcher() {
 function AccountMenu() {
   const { user, logout } = useAuth();
   const { family, members, reload } = useMembers();
+  // Hộp thoại đặt NGOÀI popover: popover đóng khi bấm ra ngoài → hộp thoại bên trong sẽ bị gỡ theo
+  const [dialog, setDialog] = useState<"password" | "delete" | null>(null);
   if (!user) return null;
   // Avatar của tài khoản = avatar của thành viên "bản thân" (liên kết với chính tài khoản này)
   const me = members.find((m) => m.linked_user_id === user.id) ?? members.find((m) => m.member_type === "self");
   return (
+    <>
     <Popover trigger={(open, toggle) => (
       <button className={s.account} onClick={toggle} aria-expanded={open} aria-label="Tài khoản">
         <span><strong>{family?.name ?? user.display_name}</strong><small>{user.email}</small></span>
         <Avatar name={user.display_name} size={32} memberId={me?.id} version={me?.avatar_updated_at} />
       </button>
     )}>
-      {() => (
+      {(close) => (
         <>
           <div style={{ padding: "10px 10px 8px", display: "flex", alignItems: "center", gap: 14 }}>
             {me && <AvatarUploader memberId={me.id} name={user.display_name} version={me.avatar_updated_at} size={52}
@@ -78,10 +83,20 @@ function AccountMenu() {
           <div className={s.popDivider} />
           <LinkedAccounts />
           <div className={s.popDivider} />
+          <button className={s.popItem} onClick={() => { close(); setDialog("password"); }}>
+            <KeyRound size={16} />{user.has_password ? "Đổi mật khẩu" : "Đặt mật khẩu"}
+          </button>
           <button className={s.popItem} onClick={logout}><LogOut size={16} />Đăng xuất</button>
+          <div className={s.popDivider} />
+          <button className={s.popItem} style={{ color: "var(--c-danger)" }} onClick={() => { close(); setDialog("delete"); }}>
+            <Trash2 size={16} />Xoá tài khoản
+          </button>
         </>
       )}
     </Popover>
+    <ChangePasswordModal open={dialog === "password"} onClose={() => setDialog(null)} />
+    <DeleteAccountModal open={dialog === "delete"} onClose={() => setDialog(null)} />
+    </>
   );
 }
 
